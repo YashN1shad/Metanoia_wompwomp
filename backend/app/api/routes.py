@@ -41,13 +41,14 @@ def health_check() -> dict[str, object]:
     return {
         "status": "ok",
         "service": "CarbonShift Backend",
+        "racks": len(RACK_SPECS),
         "ortools_available": is_ortools_available(),
     }
 
 
-@router.get("/racks", response_model=list[RackSpec], summary="List 6 physical server racks")
+@router.get("/racks", response_model=list[RackSpec], summary="List 8 physical server racks")
 def get_racks() -> list[RackSpec]:
-    """Return metadata, capacities, and specializations for Server Rack 01 through 06."""
+    """Return metadata, hardware caps, thermal thresholds, and maintenance windows for Racks 01–08."""
     return RACK_SPECS
 
 
@@ -57,7 +58,7 @@ def get_racks() -> list[RackSpec]:
     summary="24-hour carbon intensity and PUE curves by scenario",
 )
 def get_carbon_scenarios(
-    region: RegionType = Query(default="us-west", description="Grid region"),
+    region: RegionType = Query(default="ap-south", description="Grid region"),
 ) -> CarbonScenariosResponse:
     """Return 24-hour carbon intensity (gCO2/kWh), marginal price, and reference PUE curves."""
     scenarios: list[ScenarioType] = ["default", "solar_peak", "windy_night", "high_carbon"]
@@ -140,13 +141,14 @@ def simulate(
     payload: SimulateRequest,
     db: Session = Depends(get_db),
 ) -> SimulateResponse:
-    """Execute 24-hour scheduling across Server Rack 01-06 and persist telemetry snapshot."""
+    """Execute 24-hour scheduling across Server Rack 01-08 and persist telemetry snapshot."""
     workloads = load_all_workloads(db)
     result = run_simulation(
         workloads=workloads,
         mode=payload.mode,
         scenario=payload.scenario,
         region=payload.region,
+        rack_maintenance=payload.rack_maintenance,
     )
 
     run_row = OptimizationRunORM(

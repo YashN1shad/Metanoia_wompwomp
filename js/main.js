@@ -3,9 +3,81 @@ import { buildSimulationSchedule, getServerSnapshot } from "./scheduler.js";
 import { DataCenterScene } from "./scene3d.js";
 import { ScheduleChart } from "./chart.js";
 
-const grid = loadGridData();
+let grid = loadGridData();
 const workloads = loadServerWorkloads();
-const { scheduledJobs, totals } = buildSimulationSchedule(workloads, grid);
+let { scheduledJobs, totals } = buildSimulationSchedule(workloads, grid);
+
+const API_BASE = "http://127.0.0.1:8000/api";
+
+async function hydrateFromBackend() {
+  try {
+    const res = await fetch(`${API_BASE}/simulate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: "carbon_aware", scenario: "default", region: "ap-south" }),
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+
+    if (Array.isArray(data.hourly_timeline) && data.hourly_timeline.length === 24) {
+      grid = data.hourly_timeline.map((pt) => ({
+        hour: pt.hour,
+        carbonIntensity: pt.carbon_intensity_g_kwh,
+        carbonFreeShare: Math.max(0.05, Math.min(0.95, 1 - pt.carbon_intensity_g_kwh / 700)),
+        priceUsdPerMwh: pt.marginal_price_usd_mwh,
+        pue: pt.facility_pue,
+      }));
+    }
+
+    if (Array.isArray(data.scheduled_jobs)) {
+      scheduledJobs = data.scheduled_jobs.map((j) => {
+        const baselineStart = j.arrival_hour;
+        const baselineEnd = Math.min(23, baselineStart + j.duration_hours - 1);
+        const awareStart = j.scheduled_start_hour;
+        const awareEnd = Math.min(23, j.scheduled_end_hour - 1);
+        const baselineCo2Kg = j.baseline_co2_grams / 1000;
+        const awareCo2Kg = j.optimized_co2_grams / 1000;
+        const savedCo2Kg = Math.max(0, j.co2_saved_grams / 1000);
+        return {
+          id: j.id,
+          name: j.name,
+          target_server_id: j.assigned_server_id,
+          rawPriority: j.priority,
+          priority: j.priority,
+          power_kw: j.power_kw,
+          duration_hours: j.duration_hours,
+          total_energy_kwh: j.power_kw * j.duration_hours,
+          arrival_hour: j.arrival_hour,
+          deadline_hour: j.deadline_hour,
+          is_interruptible: j.preemptible,
+          activeHours: j.active_hours,
+          baselineStart,
+          baselineEnd,
+          baselineCo2Kg,
+          awareStart,
+          awareEnd,
+          awareCo2Kg,
+          savedCo2Kg,
+          savedPct: baselineCo2Kg > 0 ? (savedCo2Kg / baselineCo2Kg) * 100 : 0,
+          shiftHours: awareStart - baselineStart,
+        };
+      });
+    }
+
+    if (data.summary) {
+      totals = {
+        baselineCo2Kg: data.summary.baseline_co2_kg,
+        awareCo2Kg: data.summary.total_co2_kg,
+        savedCo2Kg: data.summary.co2_saved_kg,
+        savedPct: data.summary.co2_saved_percent,
+      };
+    }
+
+    renderAll();
+  } catch {
+    // Backend offline: keep local fallback simulation
+  }
+}
 
 const state = {
   mode: "carbon-aware", // 'baseline' | 'carbon-aware'
@@ -78,6 +150,7 @@ function selectServer(serverId, { from3D = false } = {}) {
     scene3d.setSelectedServer(serverId, { focusCamera: true });
   }
   renderAll();
+  hydrateFromBackend();
 }
 
 function setMode(mode) {
@@ -85,12 +158,14 @@ function setMode(mode) {
   els.modeBaselineBtn.classList.toggle("active", mode === "baseline");
   els.modeAwareBtn.classList.toggle("active", mode === "carbon-aware");
   renderAll();
+  hydrateFromBackend();
 }
 
 function setHour(hour) {
   state.currentHour = Math.max(0, Math.min(23, Number(hour)));
   els.hourScrubber.value = String(state.currentHour);
   renderAll();
+  hydrateFromBackend();
 }
 
 function togglePlayback() {

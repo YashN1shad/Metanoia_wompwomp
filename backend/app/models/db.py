@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 from typing import Generator
 
-from sqlalchemy import Column, DateTime, Float, Integer, String, Text, create_engine
+from sqlalchemy import Boolean, Column, DateTime, Float, Integer, String, Text, create_engine, inspect
 from sqlalchemy.orm import Session, declarative_base, sessionmaker
 
 from app.config import get_settings
@@ -30,7 +30,11 @@ class WorkloadORM(Base):
     duration_hours = Column(Integer, nullable=False)
     deadline_hour = Column(Integer, nullable=False)
     power_kw = Column(Float, nullable=False)
+    cpu_cores = Column(Integer, nullable=False, default=4)
+    gpu_count = Column(Integer, nullable=False, default=0)
+    memory_gb = Column(Integer, nullable=False, default=16)
     priority = Column(String, nullable=False, default="flexible")
+    preemptible = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
 
@@ -60,7 +64,13 @@ class TelemetrySnapshotORM(Base):
 
 
 def init_db() -> None:
-    """Create tables and auto-seed the 6-rack workload queue on first startup."""
+    """Create tables (migrating old schema if needed) and auto-seed the 8-rack queue."""
+    inspector = inspect(engine)
+    if "workloads" in inspector.get_table_names():
+        existing_cols = {col["name"] for col in inspector.get_columns("workloads")}
+        if "cpu_cores" not in existing_cols:
+            Base.metadata.drop_all(bind=engine)
+
     Base.metadata.create_all(bind=engine)
     with SessionLocal() as db:
         if db.query(WorkloadORM).count() == 0:
@@ -88,7 +98,11 @@ def load_all_workloads(db: Session) -> list[WorkloadOut]:
             duration_hours=r.duration_hours,
             deadline_hour=r.deadline_hour,
             power_kw=r.power_kw,
+            cpu_cores=r.cpu_cores,
+            gpu_count=r.gpu_count,
+            memory_gb=r.memory_gb,
             priority=r.priority,
+            preemptible=bool(r.preemptible),
         )
         for r in rows
     ]

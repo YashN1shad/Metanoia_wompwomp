@@ -10,6 +10,12 @@ from typing import Any
 from app.schemas.workload import WorkloadIn, WorkloadOut
 
 
+def _parse_bool(val: Any) -> bool:
+    if isinstance(val, bool):
+        return val
+    return str(val).strip().lower() in ("true", "1", "yes", "y")
+
+
 def _normalize_row(raw: dict[str, Any]) -> WorkloadIn:
     """Normalize a raw dictionary into a validated WorkloadIn."""
     lowered = {str(k).strip().lower(): v for k, v in raw.items() if k is not None}
@@ -23,8 +29,12 @@ def _normalize_row(raw: dict[str, Any]) -> WorkloadIn:
     duration_hours = int(lowered.get("duration_hours", 1))
     deadline_hour = int(lowered.get("deadline_hour", min(24, arrival_hour + duration_hours)))
     power_kw = float(lowered.get("power_kw", 20.0))
+    cpu_cores = int(lowered.get("cpu_cores", 4))
+    gpu_count = int(lowered.get("gpu_count", 0))
+    memory_gb = int(lowered.get("memory_gb", 16))
     priority_raw = str(lowered.get("priority", "flexible")).strip().lower()
     priority = "urgent" if priority_raw == "urgent" else "flexible"
+    preemptible = _parse_bool(lowered.get("preemptible", lowered.get("is_interruptible", False)))
     job_id = str(lowered.get("id")).strip() if lowered.get("id") else f"job-{uuid.uuid4().hex[:8]}"
 
     return WorkloadIn(
@@ -35,25 +45,27 @@ def _normalize_row(raw: dict[str, Any]) -> WorkloadIn:
         duration_hours=duration_hours,
         deadline_hour=deadline_hour,
         power_kw=power_kw,
+        cpu_cores=cpu_cores,
+        gpu_count=gpu_count,
+        memory_gb=memory_gb,
         priority=priority,
+        preemptible=preemptible,
     )
 
 
 def _parse_text_lines(text: str) -> list[WorkloadIn]:
-    """Parse structured key=value or pipe/comma-separated lines from TXT/MD/DOCX/PDF."""
+    """Parse structured key=value or JSON lines from TXT/MD/DOCX/PDF."""
     workloads: list[WorkloadIn] = []
     for line in text.splitlines():
         line = line.strip()
         if not line or line.startswith("#") or line.startswith("---"):
             continue
-        # Match JSON-like object on a line
         if line.startswith("{") and line.endswith("}"):
             try:
                 workloads.append(_normalize_row(json.loads(line)))
                 continue
             except Exception:
                 pass
-        # Match key=value pairs: name=ETL, arrival_hour=8, duration_hours=2, ...
         kv_matches = re.findall(r"(\w+)\s*[:=]\s*([^,;|]+)", line)
         if len(kv_matches) >= 3:
             raw = {k.strip(): v.strip() for k, v in kv_matches}
@@ -107,7 +119,6 @@ def parse_workload_bytes(filename: str, content: bytes) -> list[WorkloadIn]:
         text = "\n".join(page.extract_text() or "" for page in reader.pages)
         return _parse_text_lines(text)
 
-    # Fallback for .md, .txt, etc.
     return _parse_text_lines(content.decode("utf-8", errors="ignore"))
 
 

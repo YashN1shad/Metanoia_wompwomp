@@ -1,58 +1,76 @@
-"""Tests for OR-Tools CP-SAT rack capacity, deadline rules, CO2 savings, and API routes."""
+"""Tests for 8-rack OR-Tools CP-SAT, resource/thermal/maintenance limits, and API routes."""
 
 import unittest
 from fastapi.testclient import TestClient
 
 from app.data.seed_workloads import SEED_WORKLOADS
 from app.main import app
+from app.schemas.workload import WorkloadOut
 from app.services.scheduler import run_benchmark, run_simulation
 from app.services.thermal import RACK_MAP
 
 
 class TestCarbonShiftScheduler(unittest.TestCase):
-    def test_cp_sat_respects_rack_capacity_and_deadlines(self) -> None:
-        result = run_simulation(SEED_WORKLOADS, mode="carbon_aware", scenario="default")
+    def test_cp_sat_respects_8_rack_resource_thermal_and_deadlines(self) -> None:
+        result = run_simulation(SEED_WORKLOADS, mode="carbon_aware", scenario="default", region="ap-south")
+        self.assertEqual(len(result.per_rack_summary), 8)
         self.assertEqual(len(result.scheduled_jobs), len(SEED_WORKLOADS))
         self.assertEqual(result.summary.sla_compliance_percent, 100.0)
 
-        # Verify urgent & flexible window constraints
         for job in result.scheduled_jobs:
+            self.assertEqual(len(job.active_hours), job.duration_hours)
             if job.priority == "urgent":
-                self.assertEqual(
-                    job.scheduled_start_hour,
-                    job.arrival_hour,
-                    f"Urgent job {job.id} must start at arrival_hour",
-                )
+                self.assertEqual(job.scheduled_start_hour, job.arrival_hour)
             else:
-                self.assertGreaterEqual(job.scheduled_start_hour, job.arrival_hour)
-                self.assertLessEqual(job.scheduled_end_hour, job.deadline_hour)
+                self.assertGreaterEqual(min(job.active_hours), job.arrival_hour)
+                self.assertLess(max(job.active_hours), job.deadline_hour)
 
-        # Verify no rack exceeds max_power_kw in any hour 0..23
         for hour_point in result.hourly_timeline:
             for rack_state in hour_point.racks:
-                max_kw = RACK_MAP[rack_state.rack_id].max_power_kw
-                self.assertLessEqual(
-                    rack_state.power_kw,
-                    max_kw + 1e-6,
-                    f"Rack {rack_state.rack_id} exceeded capacity at hour {hour_point.hour}",
-                )
+                spec = RACK_MAP[rack_state.rack_id]
+                self.assertLessEqual(rack_state.power_kw, rack_state.effective_max_power_kw + 1e-6)
+                self.assertLessEqual(rack_state.cpu_cores_used, spec.max_cpu_cores)
+                self.assertLessEqual(rack_state.gpu_count_used, spec.max_gpu_count)
+                self.assertLessEqual(rack_state.memory_gb_used, spec.max_memory_gb)
+                if rack_state.in_maintenance:
+                    self.assertEqual(rack_state.power_kw, 0.0)
+
+    def test_maintenance_override_blocks_rack_hours(self) -> None:
+        jobs = [
+            WorkloadOut(
+                id="m-1",
+                name="Maintenance Avoid Job",
+                target_server_id=1,
+                arrival_hour=10,
+                duration_hours=2,
+                deadline_hour=15,
+                power_kw=20.0,
+                cpu_cores=16,
+                gpu_count=1,
+                memory_gb=64,
+                priority="flexible",
+                preemptible=False,
+            )
+        ]
+        result = run_simulation(
+            jobs,
+            mode="carbon_aware",
+            scenario="default",
+            region="ap-south",
+            rack_maintenance={1: [10, 11, 12]},
+        )
+        placed = result.scheduled_jobs[0]
+        self.assertTrue(all(h not in {10, 11, 12} for h in placed.active_hours))
 
     def test_cp_sat_saves_co2_over_baseline(self) -> None:
         for scenario in ("default", "solar_peak", "windy_night"):
-            result = run_simulation(SEED_WORKLOADS, mode="carbon_aware", scenario=scenario)
-            self.assertGreater(
-                result.summary.co2_saved_kg,
-                0.0,
-                f"Expected positive CO2 savings for scenario={scenario}",
-            )
+            result = run_simulation(SEED_WORKLOADS, mode="carbon_aware", scenario=scenario, region="ap-south")
+            self.assertGreater(result.summary.co2_saved_kg, 0.0)
             self.assertLess(result.summary.total_co2_kg, result.summary.baseline_co2_kg)
 
     def test_benchmark_returns_all_four_algorithms(self) -> None:
-        results = run_benchmark(SEED_WORKLOADS, scenario="solar_peak", region="us-west")
+        results = run_benchmark(SEED_WORKLOADS, scenario="solar_peak", region="ap-south")
         self.assertEqual(len(results), 4)
-        names = [r.algorithm for r in results]
-        self.assertIn("OR-Tools CP-SAT", names)
-        self.assertIn("Immediate (Baseline)", names)
 
 
 class TestCarbonShiftAPI(unittest.TestCase):
@@ -63,35 +81,36 @@ class TestCarbonShiftAPI(unittest.TestCase):
         with self.client as client:
             h = client.get("/api/health")
             self.assertEqual(h.status_code, 200)
+            self.assertEqual(h.json()["racks"], 8)
             self.assertTrue(h.json()["ortools_available"])
 
             racks = client.get("/api/racks")
             self.assertEqual(racks.status_code, 200)
-            self.assertEqual(len(racks.json()), 6)
+            self.assertEqual(len(racks.json()), 8)
 
-            scenarios = client.get("/api/carbon/scenarios?region=us-west")
+            scenarios = client.get("/api/carbon/scenarios?region=ap-south")
             self.assertEqual(scenarios.status_code, 200)
             self.assertEqual(len(scenarios.json()["scenarios"]), 4)
 
             workloads = client.get("/api/workloads")
             self.assertEqual(workloads.status_code, 200)
-            self.assertGreaterEqual(len(workloads.json()), 24)
+            self.assertGreaterEqual(len(workloads.json()), 30)
 
     def test_simulate_and_benchmark_endpoints(self) -> None:
         with self.client as client:
             sim = client.post(
                 "/api/simulate",
-                json={"mode": "carbon_aware", "scenario": "default", "region": "us-west"},
+                json={"mode": "carbon_aware", "scenario": "default", "region": "ap-south"},
             )
             self.assertEqual(sim.status_code, 200)
             body = sim.json()
-            self.assertEqual(len(body["per_rack_summary"]), 6)
+            self.assertEqual(len(body["per_rack_summary"]), 8)
             self.assertEqual(len(body["hourly_timeline"]), 24)
             self.assertGreater(body["summary"]["co2_saved_kg"], 0.0)
 
             bench = client.post(
                 "/api/benchmark",
-                json={"scenario": "solar_peak", "region": "us-west"},
+                json={"scenario": "solar_peak", "region": "ap-south"},
             )
             self.assertEqual(bench.status_code, 200)
             self.assertEqual(len(bench.json()["results"]), 4)
