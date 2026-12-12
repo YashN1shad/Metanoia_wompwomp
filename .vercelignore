@@ -1,0 +1,6 @@
+backend/.venv
+backend/.env
+backend/carbonshift.db
+backend/__pycache__
+.next
+node_modules

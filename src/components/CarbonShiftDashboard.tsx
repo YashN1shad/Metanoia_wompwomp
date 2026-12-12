@@ -2,16 +2,20 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
-import TopNav, { type NavTab } from "@/components/TopNav";
 import LeftTelemetryColumn from "@/components/LeftTelemetryColumn";
 import RightInspectorColumn from "@/components/RightInspectorColumn";
 import BottomRackStrip from "@/components/BottomRackStrip";
 import EmissionsModal, { type ModalTab } from "@/components/EmissionsModal";
-import AppShell from "@/components/AppShell";
+import AppShell, { showToast } from "@/components/AppShell";
+import { Pause, Play, Sparkles, Activity, Layers } from "lucide-react";
 import {
+  CURRENT_SIM_HOUR,
   DEFAULT_BATCH_JOBS,
   REGION_FORECASTS,
+  formatHour,
+  mapBackendWorkloadsToBatchJobs,
   optimizeCarbonSchedule,
+  type BackendWorkloadDto,
   type BatchJob,
   type RegionForecast,
   type RegionId,
@@ -37,7 +41,8 @@ export default function CarbonShiftDashboard() {
   const [jobs, setJobs] = useState<BatchJob[]>(DEFAULT_BATCH_JOBS);
   const [isOptimized, setIsOptimized] = useState<boolean>(true);
   const [isOptimizing, setIsOptimizing] = useState<boolean>(false);
-  const [activeTab, setActiveTab] = useState<NavTab>("overview");
+  const [simHour, setSimHour] = useState<number>(CURRENT_SIM_HOUR);
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [modalOpen, setModalOpen] = useState<boolean>(false);
   const [modalTab, setModalTab] = useState<ModalTab>("emissions");
 
@@ -84,14 +89,33 @@ export default function CarbonShiftDashboard() {
         // Backend offline; keep built-in REGION_FORECASTS fallback
       });
 
+    fetch(`${apiBase}/api/v1/workloads`, { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((rows: BackendWorkloadDto[] | null) => {
+        if (Array.isArray(rows) && rows.length > 0) {
+          setJobs(mapBackendWorkloadsToBatchJobs(rows));
+        }
+      })
+      .catch(() => {
+        // Backend offline; keep DEFAULT_BATCH_JOBS fallback
+      });
+
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    if (!isPlaying) return;
+    const id = setInterval(() => {
+      setSimHour((h) => (h >= 23 ? 0 : h + 1));
+    }, 650);
+    return () => clearInterval(id);
+  }, [isPlaying]);
 
   const region = regionForecasts[selectedRegionId];
 
   const schedule = useMemo(
-    () => optimizeCarbonSchedule(jobs, region, isOptimized),
-    [jobs, region, isOptimized]
+    () => optimizeCarbonSchedule(jobs, region, isOptimized, simHour),
+    [jobs, region, isOptimized, simHour]
   );
 
   const selectedRack = useMemo(
@@ -103,44 +127,119 @@ export default function CarbonShiftDashboard() {
   const handleRunOptimization = () => {
     setIsOptimizing(true);
     setTimeout(() => {
-      setIsOptimized((prev) => !prev || true);
+      setIsOptimized((prev) => {
+        const next = !prev;
+        showToast(
+          next
+            ? "Carbon-Aware optimization enabled"
+            : "Switched to Baseline immediate scheduling",
+          "success"
+        );
+        return next;
+      });
       setIsOptimizing(false);
-    }, 450);
-  };
-
-  const handleSelectTab = (tab: NavTab) => {
-    setActiveTab(tab);
-    if (tab === "job-queue") {
-      setModalTab("jobs");
-      setModalOpen(true);
-    } else if (tab === "grid-forecast") {
-      setModalTab("forecast");
-      setModalOpen(true);
-    }
+    }, 350);
   };
 
   const handleAddJob = (newJob: Omit<BatchJob, "id">) => {
     const id = `job-${Date.now()}`;
     setJobs((prev) => [{ ...newJob, id }, ...prev]);
     setIsOptimized(true);
+    showToast(`Added "${newJob.name}" to Rack ${newJob.rackId}`, "success");
   };
 
   return (
     <AppShell>
-      <div className="flex min-h-screen flex-col bg-[#111317] text-slate-100">
-      <TopNav
-        activeTab={activeTab}
-        onSelectTab={handleSelectTab}
-        selectedRegion={selectedRegionId}
-        onChangeRegion={setSelectedRegionId}
-        jobCount={jobs.length}
-        isOptimized={isOptimized}
-        isOptimizing={isOptimizing}
-        onOptimize={handleRunOptimization}
-      />
+      <div className="flex flex-col text-slate-100">
+        {/* Compact Unified Command Toolbar */}
+        <div className="mx-auto mb-3 flex w-full max-w-[1680px] flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.06] bg-[#161A20] px-4 py-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <select
+              value={selectedRegionId}
+              onChange={(e) => setSelectedRegionId(e.target.value as RegionId)}
+              className="rounded-xl border border-white/10 bg-[#111317] px-3 py-1.5 text-xs font-medium text-slate-200"
+              aria-label="Select region"
+            >
+              {Object.values(regionForecasts).map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name} ({r.shortLabel})
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              onClick={() => {
+                setModalTab("jobs");
+                setModalOpen(true);
+              }}
+              className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#111317] px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white"
+            >
+              <Layers className="h-3.5 w-3.5 text-blue-400" />
+              <span>Jobs ({jobs.length})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setModalTab("forecast");
+                setModalOpen(true);
+              }}
+              className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#111317] px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white"
+            >
+              <Activity className="h-3.5 w-3.5 text-emerald-400" />
+              <span>24h Curve</span>
+            </button>
+          </div>
+
+          {/* 24-Hour Play/Pause Scrubber */}
+          <div className="flex flex-1 items-center gap-2.5 min-w-[220px] max-w-md">
+            <button
+              type="button"
+              onClick={() => setIsPlaying((p) => !p)}
+              className="flex items-center gap-1 rounded-xl border border-white/10 bg-[#111317] px-2.5 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-white/5"
+            >
+              {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+              <span>{formatHour(simHour)}</span>
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={23}
+              step={1}
+              value={simHour}
+              onChange={(e) => {
+                setIsPlaying(false);
+                setSimHour(Number(e.target.value));
+              }}
+              aria-label="24-hour simulation scrubber"
+              className="h-1.5 flex-1 cursor-pointer accent-emerald-400"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={handleRunOptimization}
+            disabled={isOptimizing}
+            className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
+              isOptimized
+                ? "border border-emerald-400/30 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
+                : "border border-amber-400/30 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25"
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>
+              {isOptimizing
+                ? "Optimizing..."
+                : isOptimized
+                ? "Carbon-Aware ON"
+                : "Baseline Mode"}
+            </span>
+          </button>
+        </div>
 
       {/* Main 3-Column Command Center Grid */}
-      <main className="mx-auto flex w-full max-w-[1680px] flex-1 flex-col gap-3.5 p-4">
+      <div className="mx-auto flex w-full max-w-[1680px] flex-1 flex-col gap-3.5">
         <div className="grid flex-1 grid-cols-1 gap-3.5 lg:grid-cols-12">
           {/* Left Column: 3 Stacked Telemetry Cards */}
           <div className="lg:col-span-3">
@@ -162,7 +261,7 @@ export default function CarbonShiftDashboard() {
               racks={schedule.racks}
               selectedRackId={selectedRack.id}
               onSelectRack={setSelectedRackId}
-              cameraMode={activeTab === "server-room" ? "aisle" : "overview"}
+              cameraMode="overview"
               isOptimized={isOptimized}
               isOptimizing={isOptimizing}
               onRunCarbonShift={handleRunOptimization}
@@ -188,18 +287,13 @@ export default function CarbonShiftDashboard() {
           selectedRackId={selectedRack.id}
           onSelectRack={setSelectedRackId}
         />
-      </main>
+      </div>
 
       <EmissionsModal
         key={`${modalTab}-${selectedRack.id}-${modalOpen ? "open" : "closed"}`}
         isOpen={modalOpen}
         initialTab={modalTab}
-        onClose={() => {
-          setModalOpen(false);
-          if (activeTab === "job-queue" || activeTab === "grid-forecast") {
-            setActiveTab("overview");
-          }
-        }}
+        onClose={() => setModalOpen(false)}
         schedule={schedule}
         region={region}
         selectedRack={selectedRack}

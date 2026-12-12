@@ -70,6 +70,9 @@ class DocumentStagingORM(Base):
     filename = Column(String, nullable=False)
     file_type = Column(String, nullable=False)
     status = Column(String, nullable=False, default="preview_ready")
+    extraction_method = Column(String, nullable=False, default="structured_parser")
+    imported_count = Column(Integer, nullable=False, default=0)
+    raw_text = Column(Text, nullable=False, default="")
     extracted_json = Column(Text, nullable=False, default="[]")
     warnings_json = Column(Text, nullable=False, default="[]")
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
@@ -155,6 +158,15 @@ def init_db() -> None:
             Base.metadata.drop_all(bind=engine)
 
     Base.metadata.create_all(bind=engine)
+    if "document_stagings" in inspector.get_table_names():
+        doc_cols = {col["name"] for col in inspector.get_columns("document_stagings")}
+        with engine.begin() as conn:
+            if "extraction_method" not in doc_cols:
+                conn.exec_driver_sql("ALTER TABLE document_stagings ADD COLUMN extraction_method VARCHAR NOT NULL DEFAULT 'structured_parser'")
+            if "imported_count" not in doc_cols:
+                conn.exec_driver_sql("ALTER TABLE document_stagings ADD COLUMN imported_count INTEGER NOT NULL DEFAULT 0")
+            if "raw_text" not in doc_cols:
+                conn.exec_driver_sql("ALTER TABLE document_stagings ADD COLUMN raw_text TEXT NOT NULL DEFAULT ''")
     with SessionLocal() as db:
         if db.query(WorkloadORM).count() == 0:
             for w in SEED_WORKLOADS:

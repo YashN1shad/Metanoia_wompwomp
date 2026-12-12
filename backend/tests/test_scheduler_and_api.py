@@ -146,17 +146,103 @@ class TestCarbonShiftAPI(unittest.TestCase):
             self.assertEqual(w_val.status_code, 200)
             self.assertEqual(w_val.json()["valid_count"], 1)
 
-            ai = client.post("/api/v1/ai/chat", json={"message": "Explain carbon intensity", "region": "ap-south"})
-            self.assertEqual(ai.status_code, 200)
-            self.assertIn("reply", ai.json())
+            ai_removed = client.post("/api/v1/ai/chat", json={"message": "hello", "region": "ap-south"})
+            self.assertEqual(ai_removed.status_code, 404)
 
             help_res = client.get("/api/v1/help/search?q=energymap")
             self.assertEqual(help_res.status_code, 200)
             self.assertGreaterEqual(len(help_res.json()), 1)
 
-            rep = client.post("/api/v1/reports/generate", json={"title": "Test Report", "period": "daily", "region": "ap-south"})
+            tpls = client.get("/api/v1/reports/templates")
+            self.assertEqual(tpls.status_code, 200)
+            self.assertEqual(len(tpls.json()), 5)
+
+            rep = client.post(
+                "/api/v1/reports/generate",
+                json={"title": "Test Report", "report_type": "complete_sustainability", "period": "daily", "region": "ap-south"},
+            )
             self.assertEqual(rep.status_code, 200)
+            rep_id = rep.json()["id"]
             self.assertIn("summary", rep.json())
+            self.assertIn("methodology", rep.json())
+
+            csv_dl = client.get(f"/api/v1/reports/{rep_id}/download?format=csv")
+            self.assertEqual(csv_dl.status_code, 200)
+            self.assertIn("Baseline CO2", csv_dl.text)
+
+            xlsx_dl = client.get(f"/api/v1/reports/{rep_id}/download?format=xlsx")
+            self.assertEqual(xlsx_dl.status_code, 200)
+            self.assertGreater(len(xlsx_dl.content), 1000)
+
+            del_rep = client.delete(f"/api/v1/reports/{rep_id}")
+            self.assertEqual(del_rep.status_code, 200)
+
+    def test_doc_intelligence_2_workflow(self) -> None:
+        import uuid
+
+        unique_name = f"NL ML Training {uuid.uuid4().hex[:6]}"
+        md_bytes = (
+            f"# Schedule\n"
+            f"Run {unique_name} for 4 hours with 2 GPUs before 18:00.\n"
+            f"id=WL-C1, name=ConflictJob, arrival_hour=2, duration_hours=2, deadline_hour=10, power_kw=12.0\n"
+            f"id=WL-C2, name=ConflictJob, arrival_hour=2, duration_hours=2, deadline_hour=14, power_kw=12.0\n"
+        ).encode("utf-8")
+
+        with self.client as client:
+            empty_res = client.post(
+                "/api/v1/documents/upload",
+                files={"file": ("empty.txt", b"", "text/plain")},
+            )
+            self.assertEqual(empty_res.status_code, 400)
+
+            bad_ext = client.post(
+                "/api/v1/documents/upload",
+                files={"file": ("bad.exe", b"MZ", "application/octet-stream")},
+            )
+            self.assertEqual(bad_ext.status_code, 400)
+
+            up = client.post(
+                "/api/v1/documents/upload",
+                files={"file": ("notes.md", md_bytes, "text/markdown")},
+            )
+            self.assertEqual(up.status_code, 200)
+            body = up.json()
+            doc_id = body["id"]
+            self.assertEqual(body["extracted_count"], 3)
+            self.assertEqual(body["items"][0]["status"], "missing_info")
+            self.assertIn("power_kw", body["items"][0]["missing_fields"])
+            self.assertTrue(any("Conflict" in w for w in body["warnings"]))
+
+            prompt_res = client.post(f"/api/v1/documents/{doc_id}/generate-external-prompt")
+            self.assertEqual(prompt_res.status_code, 200)
+            self.assertIn("WorkloadIn", prompt_res.json()["prompt"])
+
+            ext_json = client.post(
+                f"/api/v1/documents/{doc_id}/import-json",
+                json={
+                    "raw_json": f'Here is the extracted JSON:\n```json\n{{"workloads": [{{"id": "ext-{uuid.uuid4().hex[:6]}", "name": "{unique_name}", "arrival_hour": 6, "duration_hours": 3, "deadline_hour": 16, "power_kw": 24.0, "gpu_count": 2, "priority": "flexible"}}]}}\n```\nHope this helps!'
+                },
+            )
+            self.assertEqual(ext_json.status_code, 200)
+            self.assertEqual(ext_json.json()["items"][0]["status"], "valid")
+
+            bad_json = client.post(
+                f"/api/v1/documents/{doc_id}/import-json",
+                json={"raw_json": "not valid json at all"},
+            )
+            self.assertEqual(bad_json.status_code, 400)
+
+            conf = client.post(f"/api/v1/documents/{doc_id}/confirm")
+            self.assertEqual(conf.status_code, 200)
+            self.assertEqual(conf.json()["imported_count"], 1)
+
+            opt = client.post(f"/api/v1/documents/{doc_id}/optimize?region=ap-south")
+            self.assertEqual(opt.status_code, 200)
+            self.assertGreater(opt.json()["summary"]["co2_saved_kg"], 0.0)
+
+            hist = client.get("/api/v1/documents/history")
+            self.assertEqual(hist.status_code, 200)
+            self.assertTrue(any(h["id"] == doc_id for h in hist.json()))
 
 
 if __name__ == "__main__":

@@ -18,11 +18,17 @@ interface DataCenterCanvasProps {
   onRunCarbonShift: () => void;
 }
 
+type ViewOverlayMode = "carbon" | "power" | "thermal";
+type CameraPreset = "overview" | "aisle" | "top";
+
 const DEFAULT_CAMERA_POS = new THREE.Vector3(7.6, 5.8, 8.2);
 const DEFAULT_TARGET = new THREE.Vector3(0, 0.85, 0.2);
 
 const AISLE_CAMERA_POS = new THREE.Vector3(-4.8, 2.35, 0.05);
 const AISLE_TARGET = new THREE.Vector3(1.8, 1.05, 0.0);
+
+const TOP_CAMERA_POS = new THREE.Vector3(0, 10.5, 0.4);
+const TOP_TARGET = new THREE.Vector3(0, 0.5, 0);
 
 function CameraRig({
   cameraMode,
@@ -30,7 +36,7 @@ function CameraRig({
   resetSignal,
   selectedRack,
 }: {
-  cameraMode: "overview" | "aisle";
+  cameraMode: CameraPreset;
   zoomFactor: number;
   resetSignal: number;
   selectedRack?: RackTelemetry;
@@ -45,6 +51,9 @@ function CameraRig({
     if (cameraMode === "aisle") {
       desiredPos.current.copy(AISLE_CAMERA_POS);
       desiredTarget.current.copy(AISLE_TARGET);
+    } else if (cameraMode === "top") {
+      desiredPos.current.copy(TOP_CAMERA_POS);
+      desiredTarget.current.copy(TOP_TARGET);
     } else {
       const base = DEFAULT_CAMERA_POS.clone();
       const target = DEFAULT_TARGET.clone();
@@ -100,11 +109,13 @@ function ServerRack({
   rack,
   isSelected,
   isOptimized,
+  overlayMode,
   onSelect,
 }: {
   rack: RackTelemetry;
   isSelected: boolean;
   isOptimized: boolean;
+  overlayMode: ViewOverlayMode;
   onSelect: () => void;
 }) {
   const [hovered, setHovered] = useState(false);
@@ -117,10 +128,17 @@ function ServerRack({
   const facingRotY = isRowA ? 0 : Math.PI;
 
   const statusColor = useMemo(() => {
+    if (overlayMode === "power") {
+      const ratio = rack.powerDrawKw / Math.max(1, rack.capacityKw);
+      return ratio > 0.75 ? "#F43F5E" : ratio > 0.45 ? "#F59E0B" : "#10B981";
+    }
+    if (overlayMode === "thermal") {
+      return rack.cpuLoadPct > 75 ? "#F43F5E" : rack.cpuLoadPct > 50 ? "#F59E0B" : "#06B6D4";
+    }
     if (isSelected) return "#3B82F6";
     if (rack.isGreenWindow) return "#10B981";
     return "#F59E0B";
-  }, [isSelected, rack.isGreenWindow]);
+  }, [isSelected, rack.isGreenWindow, rack.powerDrawKw, rack.capacityKw, rack.cpuLoadPct, overlayMode]);
 
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
@@ -169,9 +187,9 @@ function ServerRack({
         receiveShadow
       >
         <meshStandardMaterial
-          color={isSelected ? "#1D2638" : "#1B1F27"}
-          metalness={0.72}
-          roughness={0.36}
+          color={isSelected ? "#2c4063" : "#2d3748"}
+          metalness={0.55}
+          roughness={0.34}
         />
       </RoundedBox>
 
@@ -179,10 +197,16 @@ function ServerRack({
       <mesh position={[0, 1.15, 0.565]}>
         <planeGeometry args={[0.88, 1.98]} />
         <meshStandardMaterial
-          color="#0F1218"
-          metalness={0.5}
-          roughness={0.75}
+          color="#18202c"
+          metalness={0.4}
+          roughness={0.6}
         />
+      </mesh>
+
+      {/* Top Front Status Bar */}
+      <mesh position={[0, 2.18, 0.568]}>
+        <boxGeometry args={[0.86, 0.04, 0.02]} />
+        <meshBasicMaterial color={statusColor} />
       </mesh>
 
       {/* Server Blades & Activity LEDs */}
@@ -203,9 +227,9 @@ function ServerRack({
               <mesh>
                 <boxGeometry args={[0.82, 0.11, 0.015]} />
                 <meshStandardMaterial
-                  color="#181D26"
-                  metalness={0.65}
-                  roughness={0.4}
+                  color="#283344"
+                  metalness={0.5}
+                  roughness={0.38}
                 />
               </mesh>
               {/* Status LED strip */}
@@ -414,6 +438,8 @@ export default function DataCenterCanvas({
   const [zoomFactor, setZoomFactor] = useState(1.0);
   const [resetSignal, setResetSignal] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [overlayMode, setOverlayMode] = useState<ViewOverlayMode>("carbon");
+  const [localCameraMode, setLocalCameraMode] = useState<CameraPreset>(cameraMode);
 
   const selectedRack = useMemo(
     () => racks.find((r) => r.id === selectedRackId),
@@ -464,9 +490,33 @@ export default function DataCenterCanvas({
             }`}
           />
           <span className="font-medium text-slate-200">
-            Digital Twin • {cameraMode === "aisle" ? "Aisle View" : "Isometric Hall"}
+            Digital Twin • {localCameraMode === "aisle" ? "Aisle View" : localCameraMode === "top" ? "Top-Down" : "Isometric Hall"}
           </span>
         </div>
+      </div>
+
+      {/* Top-right 3D View Mode Switcher */}
+      <div className="absolute right-4 top-4 z-10 flex items-center gap-1 rounded-full border border-white/10 bg-[#181B20]/90 p-1 text-[11px] backdrop-blur-md">
+        {(
+          [
+            { id: "carbon", label: "Carbon" },
+            { id: "power", label: "Power" },
+            { id: "thermal", label: "Thermal" },
+          ] as const
+        ).map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            onClick={() => setOverlayMode(m.id)}
+            className={`rounded-full px-2.5 py-1 font-medium transition ${
+              overlayMode === m.id
+                ? "bg-emerald-500/25 text-emerald-300"
+                : "text-slate-400 hover:text-white"
+            }`}
+          >
+            {m.label}
+          </button>
+        ))}
       </div>
 
       {/* 3D Canvas */}
@@ -475,21 +525,32 @@ export default function DataCenterCanvas({
           shadows
           dpr={[1, 2]}
           camera={{ position: [7.6, 5.8, 8.2], fov: 32, near: 0.1, far: 100 }}
-          gl={{ antialias: true, powerPreference: "high-performance" }}
+          gl={{
+            antialias: true,
+            powerPreference: "high-performance",
+            toneMappingExposure: 1.28,
+          }}
         >
-          <color attach="background" args={["#13161B"]} />
-          <fog attach="fog" args={["#13161B", 14, 28]} />
+          <color attach="background" args={["#141923"]} />
+          <fog attach="fog" args={["#141923", 16, 32]} />
 
-          <ambientLight intensity={0.65} />
+          <hemisphereLight args={["#dbeafe", "#1e293b", 1.15]} />
+          <ambientLight intensity={0.9} />
           <directionalLight
-            position={[8, 12, 6]}
-            intensity={1.35}
+            position={[8, 12, 8]}
+            intensity={2.1}
+            color="#f8fafc"
             castShadow
             shadow-mapSize-width={1024}
             shadow-mapSize-height={1024}
           />
-          <pointLight position={[-4, 4, -2]} intensity={0.8} color="#3B82F6" />
-          <pointLight position={[3, 3.5, 3]} intensity={0.6} color="#10B981" />
+          <directionalLight
+            position={[-6, 7, 10]}
+            intensity={1.25}
+            color="#bae6fd"
+          />
+          <pointLight position={[-4, 4.5, -2]} intensity={1.5} color="#38bdf8" />
+          <pointLight position={[3, 4.0, 3]} intensity={1.3} color="#10B981" />
 
           <FloorGrid />
           <CoolingUnitAndTrays isOptimized={isOptimized} />
@@ -500,12 +561,13 @@ export default function DataCenterCanvas({
               rack={rack}
               isSelected={rack.id === selectedRackId}
               isOptimized={isOptimized}
+              overlayMode={overlayMode}
               onSelect={() => onSelectRack(rack.id)}
             />
           ))}
 
           <CameraRig
-            cameraMode={cameraMode}
+            cameraMode={localCameraMode}
             zoomFactor={zoomFactor}
             resetSignal={resetSignal}
             selectedRack={selectedRack}
@@ -542,6 +604,23 @@ export default function DataCenterCanvas({
           >
             <Plus className="h-3.5 w-3.5" />
           </button>
+
+          <div className="mx-1 h-4 w-px bg-white/10" />
+
+          {(["overview", "top", "aisle"] as const).map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              onClick={() => setLocalCameraMode(preset)}
+              className={`rounded-full px-2 py-1 text-[10px] font-semibold capitalize transition ${
+                localCameraMode === preset
+                  ? "bg-blue-500/25 text-blue-300"
+                  : "text-slate-400 hover:text-white"
+              }`}
+            >
+              {preset === "overview" ? "Iso" : preset}
+            </button>
+          ))}
 
           <div className="mx-1 h-4 w-px bg-white/10" />
 

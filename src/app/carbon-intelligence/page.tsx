@@ -36,6 +36,7 @@ export default function CarbonIntelligencePage() {
   const [regions, setRegions] = useState<RegionRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [hoveredHour, setHoveredHour] = useState<number | null>(null);
 
   const loadData = async () => {
     setLoading(true);
@@ -190,41 +191,92 @@ export default function CarbonIntelligencePage() {
           </div>
         )}
 
-        {/* 24h Bar Visualization */}
+        {/* 24h Dual-Axis SVG Curve */}
         <div className="rounded-2xl border border-white/[0.06] bg-[#161A20] p-5">
-          <h2 className="mb-4 text-sm font-semibold text-white">
-            24-Hour Grid Carbon Intensity Profile ({region})
-          </h2>
-          {loading ? (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-white">
+              24-Hour Grid Carbon Intensity &amp; Price Curve ({region})
+            </h2>
+            <div className="flex items-center gap-4 text-[11px] text-slate-400">
+              <span className="flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                Carbon (gCO₂/kWh)
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="h-0.5 w-3 bg-cyan-400" />
+                Price ($/MWh)
+              </span>
+            </div>
+          </div>
+          {loading || !forecast ? (
             <p className="text-xs text-slate-400">Loading forecast...</p>
           ) : (
-            <div className="flex h-52 items-end gap-1.5">
-              {forecast?.hourly.map((h) => {
-                const pct = Math.max(8, (h.carbon_intensity_g_kwh / maxVal) * 100);
-                const clean = h.carbon_intensity_g_kwh <= 280;
-                return (
-                  <div
-                    key={h.hour}
-                    className="group flex flex-1 flex-col items-center gap-1"
-                    title={`${String(h.hour).padStart(2, "0")}:00 — ${h.carbon_intensity_g_kwh} gCO2/kWh | $${h.marginal_price_usd_mwh}/MWh`}
-                  >
-                    <div className="flex h-44 w-full items-end">
-                      <div
-                        style={{ height: `${pct}%` }}
-                        className={`w-full rounded-t-md transition-all ${
-                          clean
-                            ? "bg-emerald-400/80 group-hover:bg-emerald-300"
-                            : "bg-amber-400/75 group-hover:bg-amber-300"
-                        }`}
-                      />
-                    </div>
-                    <span className="font-mono text-[10px] text-slate-500">
-                      {h.hour}
-                    </span>
+            (() => {
+              const pts = forecast.hourly;
+              const maxPrice = Math.max(1, ...pts.map((p) => p.marginal_price_usd_mwh));
+              const w = 720;
+              const h = 200;
+              const padX = 28;
+              const padY = 18;
+              const plotW = w - padX * 2;
+              const plotH = h - padY * 2;
+              const xOf = (idx: number) => padX + (idx / 23) * plotW;
+              const yC = (val: number) => padY + plotH - (val / maxVal) * plotH;
+              const yP = (val: number) => padY + plotH - (val / maxPrice) * plotH;
+
+              const carbonPath = pts
+                .map((p, i) => `${i === 0 ? "M" : "L"}${xOf(i).toFixed(1)},${yC(p.carbon_intensity_g_kwh).toFixed(1)}`)
+                .join(" ");
+              const areaPath = `${carbonPath} L${xOf(23).toFixed(1)},${(padY + plotH).toFixed(1)} L${xOf(0).toFixed(1)},${(padY + plotH).toFixed(1)} Z`;
+              const pricePath = pts
+                .map((p, i) => `${i === 0 ? "M" : "L"}${xOf(i).toFixed(1)},${yP(p.marginal_price_usd_mwh).toFixed(1)}`)
+                .join(" ");
+              const activePt = hoveredHour !== null ? pts[hoveredHour] : null;
+
+              return (
+                <div>
+                  <svg viewBox={`0 0 ${w} ${h}`} className="h-56 w-full overflow-visible">
+                    <defs>
+                      <linearGradient id="ciFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#10b981" stopOpacity="0.32" />
+                        <stop offset="100%" stopColor="#10b981" stopOpacity="0.02" />
+                      </linearGradient>
+                    </defs>
+                    <path d={areaPath} fill="url(#ciFill)" />
+                    <path d={carbonPath} fill="none" stroke="#10b981" strokeWidth="2.5" />
+                    <path d={pricePath} fill="none" stroke="#22d3ee" strokeWidth="1.8" strokeDasharray="4 4" />
+                    {pts.map((p, i) => (
+                      <g key={p.hour} onMouseEnter={() => setHoveredHour(i)} onMouseLeave={() => setHoveredHour(null)}>
+                        <rect x={xOf(i) - plotW / 48} y={padY} width={plotW / 24} height={plotH} fill="transparent" />
+                        <circle
+                          cx={xOf(i)}
+                          cy={yC(p.carbon_intensity_g_kwh)}
+                          r={hoveredHour === i ? 5 : 2.5}
+                          fill={hoveredHour === i ? "#34d399" : "#10b981"}
+                        />
+                      </g>
+                    ))}
+                    {[0, 6, 12, 18, 23].map((hr) => (
+                      <text key={hr} x={xOf(hr)} y={h - 2} textAnchor="middle" fill="#64748b" fontSize="10">
+                        {String(hr).padStart(2, "0")}:00
+                      </text>
+                    ))}
+                  </svg>
+                  <div className="mt-2 h-5 text-xs text-slate-300">
+                    {activePt ? (
+                      <span className="font-mono">
+                        {String(activePt.hour).padStart(2, "0")}:00 UTC ·{" "}
+                        <strong className="text-emerald-300">{activePt.carbon_intensity_g_kwh} gCO₂/kWh</strong> ·{" "}
+                        <strong className="text-cyan-300">${activePt.marginal_price_usd_mwh}/MWh</strong> · PUE{" "}
+                        {activePt.baseline_pue}
+                      </span>
+                    ) : (
+                      <span className="text-slate-500">Hover over any hour point to inspect carbon intensity, price, and PUE.</span>
+                    )}
                   </div>
-                );
-              })}
-            </div>
+                </div>
+              );
+            })()
           )}
         </div>
 

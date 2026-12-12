@@ -2,19 +2,20 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.models.db import (
-    AIConversationORM,
     AuditLogORM,
     DocumentStagingORM,
     NotificationORM,
@@ -35,7 +36,13 @@ from app.schemas.workload import (
     WorkloadOut,
 )
 from app.services.carbon import get_carbon_profile
-from app.services.ingestion import deduplicate_workloads, parse_workload_bytes
+from app.services.ingestion import (
+    build_external_ai_prompt,
+    deduplicate_workloads,
+    extract_document_package,
+    parse_external_ai_json,
+    validate_staged_items,
+)
 from app.services.scheduler import is_ortools_available, run_benchmark, run_simulation
 from app.services.thermal import RACK_SPECS, get_ambient_temp_curve, get_baseline_pue_curve
 
@@ -548,6 +555,25 @@ def v1_twin_allocation(db: Session = Depends(get_db)) -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------
 
 
+@v1_router.get("/documents/history")
+def v1_document_history(db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    rows = db.query(DocumentStagingORM).order_by(DocumentStagingORM.created_at.desc()).limit(30).all()
+    return [
+        {
+            "id": r.id,
+            "filename": r.filename,
+            "file_type": r.file_type,
+            "status": r.status,
+            "extraction_method": r.extraction_method,
+            "extracted_count": len(json.loads(r.extracted_json or "[]")),
+            "imported_count": r.imported_count,
+            "warnings": json.loads(r.warnings_json or "[]"),
+            "created_at": r.created_at.isoformat() if r.created_at else None,
+        }
+        for r in rows
+    ]
+
+
 @v1_router.post("/documents/upload")
 async def v1_document_upload(
     file: UploadFile = File(...),
@@ -555,7 +581,7 @@ async def v1_document_upload(
 ) -> dict[str, Any]:
     filename = file.filename or "upload.txt"
     ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else "txt"
-    if ext not in {"csv", "json", "md", "markdown", "txt", "xlsx", "docx", "pdf"}:
+    if ext not in {"csv", "json", "xml", "md", "markdown", "txt", "xlsx", "docx", "pdf", "pptx"}:
         raise HTTPException(status_code=400, detail=f"Unsupported file extension '.{ext}'.")
 
     content = await file.read()
@@ -563,30 +589,12 @@ async def v1_document_upload(
     if len(content) > max_upload_bytes:
         raise HTTPException(status_code=413, detail="Uploaded file exceeds 10 MB limit.")
     try:
-        parsed = parse_workload_bytes(filename, content)
+        pkg = extract_document_package(filename, content)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Extraction failed: {exc}") from exc
 
     existing = load_all_workloads(db)
-    existing_keys = {(w.name.strip().lower(), w.arrival_hour, w.duration_hours, round(w.power_kw, 2)) for w in existing}
-
-    staged_items: list[dict[str, Any]] = []
-    warnings: list[str] = []
-    for item in parsed:
-        key = (item.name.strip().lower(), item.arrival_hour, item.duration_hours, round(item.power_kw, 2))
-        is_dup = key in existing_keys
-        if is_dup:
-            warnings.append(f"Possible duplicate: {item.name} (arrival {item.arrival_hour}:00)")
-        if item.deadline_hour < item.arrival_hour + item.duration_hours:
-            warnings.append(f"Tight/infeasible deadline on {item.name}")
-        staged_items.append(
-            {
-                **item.model_dump(),
-                "include": not is_dup,
-                "is_duplicate": is_dup,
-                "confidence": 0.94 if ext in {"csv", "json"} else 0.78,
-            }
-        )
+    staged_items, doc_warnings = validate_staged_items(pkg["items"], existing)
 
     doc_id = f"doc-{uuid.uuid4().hex[:8]}"
     row = DocumentStagingORM(
@@ -594,8 +602,11 @@ async def v1_document_upload(
         filename=filename,
         file_type=ext,
         status="preview_ready",
+        extraction_method="structured_and_nl_parser",
+        imported_count=0,
+        raw_text=pkg["raw_text"],
         extracted_json=json.dumps(staged_items),
-        warnings_json=json.dumps(warnings),
+        warnings_json=json.dumps(doc_warnings),
     )
     db.add(row)
     log_audit(db, "upload_document", "document", doc_id, f"Uploaded {filename} ({len(staged_items)} rows)")
@@ -605,9 +616,11 @@ async def v1_document_upload(
         "id": doc_id,
         "filename": filename,
         "file_type": ext,
+        "file_size_bytes": len(content),
         "status": "preview_ready",
         "extracted_count": len(staged_items),
-        "warnings": warnings,
+        "raw_text_excerpt": pkg["raw_text"][:2000],
+        "warnings": doc_warnings,
         "items": staged_items,
     }
 
@@ -635,6 +648,8 @@ def v1_document_preview(doc_id: str, db: Session = Depends(get_db)) -> dict[str,
         "filename": row.filename,
         "file_type": row.file_type,
         "status": row.status,
+        "extraction_method": row.extraction_method,
+        "raw_text_excerpt": (row.raw_text or "")[:2000],
         "warnings": json.loads(row.warnings_json),
         "items": json.loads(row.extracted_json),
     }
@@ -649,9 +664,98 @@ def v1_document_update_preview(
     row = db.query(DocumentStagingORM).filter(DocumentStagingORM.id == doc_id).first()
     if not row:
         raise HTTPException(status_code=404, detail="Document not found.")
-    row.extracted_json = json.dumps(items)
+    validated, doc_warnings = validate_staged_items(items, load_all_workloads(db))
+    row.extracted_json = json.dumps(validated)
+    row.warnings_json = json.dumps(doc_warnings)
     db.commit()
-    return {"id": row.id, "updated_count": len(items), "items": items}
+    return {"id": row.id, "updated_count": len(validated), "warnings": doc_warnings, "items": validated}
+
+
+@v1_router.post("/documents/{doc_id}/validate")
+def v1_document_validate(
+    doc_id: str,
+    items: list[dict[str, Any]],
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return v1_document_update_preview(doc_id, items, db)
+
+
+class ExternalPromptRequest(BaseModel):
+    pasted_text: Optional[str] = None
+
+
+@v1_router.post("/documents/{doc_id}/generate-external-prompt")
+def v1_document_external_prompt(
+    doc_id: str,
+    payload: Optional[ExternalPromptRequest] = None,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    if doc_id == "paste":
+        text = (payload.pasted_text if payload else "") or ""
+        return {
+            "id": "paste",
+            "filename": "pasted-document.txt",
+            "prompt": build_external_ai_prompt("pasted-document.txt", text),
+        }
+    row = db.query(DocumentStagingORM).filter(DocumentStagingORM.id == doc_id).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    text = (payload.pasted_text if payload and payload.pasted_text else row.raw_text) or ""
+    return {
+        "id": row.id,
+        "filename": row.filename,
+        "prompt": build_external_ai_prompt(row.filename, text),
+    }
+
+
+class ImportJsonRequest(BaseModel):
+    raw_json: str = Field(..., min_length=2)
+
+
+@v1_router.post("/documents/{doc_id}/import-json")
+def v1_document_import_json(
+    doc_id: str,
+    payload: ImportJsonRequest,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    try:
+        parsed_items, ai_warnings = parse_external_ai_json(payload.raw_json)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid external AI JSON: {exc}") from exc
+
+    validated, doc_warnings = validate_staged_items(parsed_items, load_all_workloads(db))
+    all_warnings = sorted(set([*ai_warnings, *doc_warnings]))
+
+    if doc_id == "paste":
+        doc_id = f"doc-{uuid.uuid4().hex[:8]}"
+        row = DocumentStagingORM(
+            id=doc_id,
+            filename="external-ai-json.json",
+            file_type="json",
+            status="preview_ready",
+            extraction_method="external_ai_json",
+            imported_count=0,
+            raw_text=payload.raw_json[:25000],
+            extracted_json=json.dumps(validated),
+            warnings_json=json.dumps(all_warnings),
+        )
+        db.add(row)
+    else:
+        row = db.query(DocumentStagingORM).filter(DocumentStagingORM.id == doc_id).first()
+        if not row:
+            raise HTTPException(status_code=404, detail="Document not found.")
+        row.extraction_method = "external_ai_json"
+        row.extracted_json = json.dumps(validated)
+        row.warnings_json = json.dumps(all_warnings)
+
+    db.commit()
+    return {
+        "id": doc_id,
+        "filename": row.filename,
+        "status": row.status,
+        "warnings": all_warnings,
+        "items": validated,
+    }
 
 
 @v1_router.post("/documents/{doc_id}/confirm")
@@ -660,19 +764,55 @@ def v1_document_confirm(doc_id: str, db: Session = Depends(get_db)) -> dict[str,
     if not row:
         raise HTTPException(status_code=404, detail="Document not found.")
     items = json.loads(row.extracted_json)
-    included = [
-        WorkloadIn(**{k: v for k, v in item.items() if k in WorkloadIn.model_fields})
-        for item in items
-        if item.get("include", True)
-    ]
+    included_raw = [item for item in items if item.get("include", True)]
+
+    valid_models: list[WorkloadIn] = []
+    rejected: list[dict[str, Any]] = []
+    for item in included_raw:
+        try:
+            valid_models.append(WorkloadIn(**{k: v for k, v in item.items() if k in WorkloadIn.model_fields}))
+        except Exception as exc:
+            rejected.append({"name": item.get("name"), "reason": str(exc)})
+
     existing = load_all_workloads(db)
-    accepted, skipped = deduplicate_workloads(included, existing)
+    accepted, skipped = deduplicate_workloads(valid_models, existing)
     for w in accepted:
         db.add(WorkloadORM(**w.model_dump()))
     row.status = "imported"
+    row.imported_count = (row.imported_count or 0) + len(accepted)
     log_audit(db, "confirm_document", "document", doc_id, f"Imported {len(accepted)} workloads from {row.filename}")
+    create_notification(
+        db,
+        "Document Workloads Imported",
+        f"Imported {len(accepted)} workloads from {row.filename}.",
+        "success",
+    )
     db.commit()
-    return {"id": doc_id, "status": "imported", "imported_count": len(accepted), "skipped_duplicates": skipped}
+    return {
+        "id": doc_id,
+        "status": "imported",
+        "imported_count": len(accepted),
+        "skipped_duplicates": skipped,
+        "rejected_count": len(rejected),
+        "rejected": rejected,
+        "created_ids": [w.id for w in accepted],
+    }
+
+
+@v1_router.post("/documents/{doc_id}/optimize")
+def v1_document_optimize(
+    doc_id: str,
+    region: RegionType = Query(default="ap-south"),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    row = db.query(DocumentStagingORM).filter(DocumentStagingORM.id == doc_id).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    workloads = load_all_workloads(db)
+    result = run_simulation(workloads=workloads, mode="carbon_aware", scenario="default", region=region)
+    log_audit(db, "optimize_document", "document", doc_id, f"Saved {result.summary.co2_saved_kg} kg CO2e")
+    db.commit()
+    return {"document_id": doc_id, **result.model_dump()}
 
 
 @v1_router.delete("/documents/{doc_id}")
@@ -686,116 +826,7 @@ def v1_document_delete(doc_id: str, db: Session = Depends(get_db)) -> dict[str, 
 
 
 # ---------------------------------------------------------------------------
-# G. AI Command Centre APIs (Deterministic Backend-Grounded + Graceful Fallback)
-# ---------------------------------------------------------------------------
-
-
-class AIChatRequest(BaseModel):
-    message: str = Field(..., min_length=1, max_length=2000)
-    conversation_id: Optional[str] = None
-    region: RegionType = "ap-south"
-
-
-@v1_router.post("/ai/chat")
-def v1_ai_chat(payload: AIChatRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
-    workloads = load_all_workloads(db)
-    profile = get_carbon_profile(scenario="default", region=payload.region)
-    sim = run_simulation(workloads=workloads, mode="carbon_aware", scenario="default", region=payload.region)
-
-    q = payload.message.lower()
-    best_hour = min(range(24), key=lambda h: profile.carbon_intensity_g_kwh[h])
-    peak_hour = max(range(24), key=lambda h: profile.carbon_intensity_g_kwh[h])
-    flexible_count = sum(1 for w in workloads if w.priority == "flexible")
-    urgent_count = sum(1 for w in workloads if w.priority == "urgent")
-
-    if "carbon" in q or "grid" in q or "energymap" in q or "intensity" in q:
-        reply = (
-            f"Grid Carbon ({payload.region}, source: {profile.source}): "
-            f"Lowest intensity is {profile.carbon_intensity_g_kwh[best_hour]} gCO2/kWh at {best_hour:02d}:00 UTC; "
-            f"peak is {profile.carbon_intensity_g_kwh[peak_hour]} gCO2/kWh at {peak_hour:02d}:00 UTC."
-        )
-    elif "workload" in q or "flexible" in q or "urgent" in q:
-        reply = (
-            f"There are {len(workloads)} active workloads in SQLite: "
-            f"{flexible_count} flexible (deferrable) and {urgent_count} urgent (pinned). "
-            f"CP-SAT shifts flexible jobs into the {best_hour:02d}:00 UTC clean window."
-        )
-    else:
-        reply = (
-            f"CarbonShift Summary ({payload.region}): "
-            f"Baseline emissions = {sim.summary.baseline_co2_kg} kg CO2e, "
-            f"Carbon-Aware CP-SAT = {sim.summary.total_co2_kg} kg CO2e "
-            f"(saving {sim.summary.co2_saved_kg} kg / {sim.summary.co2_saved_percent}%). "
-            f"Cleanest grid hour is {best_hour:02d}:00 UTC ({profile.carbon_intensity_g_kwh[best_hour]} gCO2/kWh)."
-        )
-
-    conv_id = payload.conversation_id or f"conv-{uuid.uuid4().hex[:8]}"
-    conv = db.query(AIConversationORM).filter(AIConversationORM.id == conv_id).first()
-    msgs = json.loads(conv.messages_json) if conv else []
-    msgs.append({"role": "user", "content": payload.message, "ts": datetime.now(timezone.utc).isoformat()})
-    msgs.append({"role": "assistant", "content": reply, "ts": datetime.now(timezone.utc).isoformat()})
-
-    if conv:
-        conv.messages_json = json.dumps(msgs)
-        conv.updated_at = datetime.now(timezone.utc)
-    else:
-        db.add(
-            AIConversationORM(
-                id=conv_id,
-                title=payload.message[:48],
-                messages_json=json.dumps(msgs),
-            )
-        )
-    db.commit()
-
-    return {
-        "conversation_id": conv_id,
-        "reply": reply,
-        "provider_mode": "deterministic_backend_assistant",
-        "data_provenance": profile.source,
-        "suggested_action": {"type": "preview_optimization", "region": payload.region},
-    }
-
-
-@v1_router.get("/ai/conversations")
-def v1_ai_conversations(db: Session = Depends(get_db)) -> list[dict[str, Any]]:
-    rows = db.query(AIConversationORM).order_by(AIConversationORM.updated_at.desc()).limit(20).all()
-    return [
-        {"id": r.id, "title": r.title, "messages": json.loads(r.messages_json)}
-        for r in rows
-    ]
-
-
-@v1_router.get("/ai/conversations/{conv_id}")
-def v1_ai_conversation_detail(conv_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
-    row = db.query(AIConversationORM).filter(AIConversationORM.id == conv_id).first()
-    if not row:
-        raise HTTPException(status_code=404, detail="Conversation not found.")
-    return {"id": row.id, "title": row.title, "messages": json.loads(row.messages_json)}
-
-
-@v1_router.delete("/ai/conversations/{conv_id}")
-def v1_ai_conversation_delete(conv_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
-    row = db.query(AIConversationORM).filter(AIConversationORM.id == conv_id).first()
-    if not row:
-        raise HTTPException(status_code=404, detail="Conversation not found.")
-    db.delete(row)
-    db.commit()
-    return {"deleted": True, "id": conv_id}
-
-
-@v1_router.post("/ai/actions/preview")
-def v1_ai_action_preview(payload: SimulateRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
-    return v1_optimizer_preview(payload, db)
-
-
-@v1_router.post("/ai/actions/confirm")
-def v1_ai_action_confirm(payload: SimulateRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
-    return v1_optimizer_run(payload, db)
-
-
-# ---------------------------------------------------------------------------
-# H. Analytics & Reports APIs
+# G. Analytics & Report Generator APIs
 # ---------------------------------------------------------------------------
 
 
@@ -863,28 +894,148 @@ def v1_analytics_optimization(db: Session = Depends(get_db)) -> dict[str, Any]:
     return {"benchmark": [b.model_dump() for b in bench]}
 
 
+ReportCategory = Literal[
+    "carbon_impact",
+    "workload_scheduling",
+    "optimization_performance",
+    "energy_consumption",
+    "complete_sustainability",
+]
+
+_REPORT_TEMPLATES = [
+    {
+        "id": "carbon_impact",
+        "name": "Carbon Impact Report",
+        "description": "Estimated Scope 2 baseline vs. optimized CO2e, avoided emissions, carbon intensity trend, and provenance.",
+    },
+    {
+        "id": "workload_scheduling",
+        "name": "Workload Scheduling Report",
+        "description": "Scheduled, deferred, urgent, and infeasible workloads, deadline compliance, and decision rationales.",
+    },
+    {
+        "id": "optimization_performance",
+        "name": "Optimization Performance Report",
+        "description": "4-algorithm benchmark (Immediate, EDF, Greedy Carbon, OR-Tools CP-SAT), runtime, and savings.",
+    },
+    {
+        "id": "energy_consumption",
+        "name": "Energy Consumption Report",
+        "description": "Total IT & facility energy (kWh), hourly load profile, PUE impact, and regional breakdown.",
+    },
+    {
+        "id": "complete_sustainability",
+        "name": "Complete Sustainability Report",
+        "description": "Executive summary, all carbon/workload/energy/benchmark sections, and technical methodology appendix.",
+    },
+]
+
+
 class GenerateReportRequest(BaseModel):
-    title: str = "CarbonShift Emissions Report"
-    period: str = "daily"
+    title: str = "CarbonShift Sustainability Report"
+    report_type: ReportCategory = "complete_sustainability"
+    period: str = "24h-simulation"
+    start_date: Optional[str] = None
+    end_date: Optional[str] = None
     region: RegionType = "ap-south"
+    include_charts: bool = True
+    include_tables: bool = True
+    include_explanations: bool = True
+    include_methodology: bool = True
+    include_executive_summary: bool = True
+
+
+@v1_router.get("/reports/templates")
+def v1_report_templates() -> list[dict[str, str]]:
+    return _REPORT_TEMPLATES
+
+
+@v1_router.get("/reports")
+def v1_list_reports(db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    rows = db.query(ReportORM).order_by(ReportORM.created_at.desc()).limit(30).all()
+    out = []
+    for r in rows:
+        payload = json.loads(r.payload_json or "{}")
+        out.append(
+            {
+                "id": r.id,
+                "title": r.title,
+                "period": r.period,
+                "report_type": payload.get("report_type", "complete_sustainability"),
+                "region": payload.get("region", "ap-south"),
+                "status": "completed",
+                "created_at": r.created_at.isoformat() if r.created_at else None,
+            }
+        )
+    return out
 
 
 @v1_router.post("/reports/generate")
 def v1_generate_report(payload: GenerateReportRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
     workloads = load_all_workloads(db)
+    profile = get_carbon_profile(scenario="default", region=payload.region)
     sim = run_simulation(workloads=workloads, mode="carbon_aware", scenario="default", region=payload.region)
+    bench = run_benchmark(workloads=workloads, scenario="default", region=payload.region)
+
+    total_energy_kwh = round(sum(w.power_kw * w.duration_hours for w in workloads), 2)
+    deferred_count = sum(1 for j in sim.scheduled_jobs if j.scheduled_start_hour != j.arrival_hour)
+    urgent_count = sum(1 for w in workloads if w.priority == "urgent")
+    flexible_count = sum(1 for w in workloads if w.priority == "flexible")
+    infeasible_count = sum(1 for w in workloads if w.deadline_hour < w.arrival_hour + w.duration_hours)
+
     report_id = f"rep-{uuid.uuid4().hex[:8]}"
-    body = {
+    data_type = _carbon_data_type(profile.source)
+    body: dict[str, Any] = {
         "id": report_id,
         "title": payload.title,
+        "report_type": payload.report_type,
         "period": payload.period,
+        "start_date": payload.start_date,
+        "end_date": payload.end_date,
         "region": payload.region,
+        "status": "completed",
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "provenance": {
+            "carbon_source": profile.source,
+            "data_type": data_type,
+            "ambient_source": sim.summary.ambient_source,
+        },
+        "executive_summary": (
+            f"Under the {payload.region} grid profile ({profile.source}, classified as {data_type}), "
+            f"CarbonShift scheduled {len(workloads)} workloads ({total_energy_kwh} kWh IT demand). "
+            f"Estimated baseline emissions were {sim.summary.baseline_co2_kg:.2f} kg CO2e vs. "
+            f"{sim.summary.total_co2_kg:.2f} kg CO2e optimized — an estimated {sim.summary.co2_saved_kg:.2f} kg CO2e "
+            f"({sim.summary.co2_saved_percent:.1f}%) avoided under the selected baseline and scheduling assumptions."
+        )
+        if payload.include_executive_summary
+        else None,
         "summary": sim.summary.model_dump(),
-        "per_rack_summary": [r.model_dump() for r in sim.per_rack_summary],
+        "workload_stats": {
+            "total": len(workloads),
+            "urgent": urgent_count,
+            "flexible": flexible_count,
+            "deferred": deferred_count,
+            "infeasible": infeasible_count,
+            "total_energy_kwh": total_energy_kwh,
+        },
+        "per_rack_summary": [r.model_dump() for r in sim.per_rack_summary] if payload.include_tables else [],
+        "scheduled_jobs": [j.model_dump() for j in sim.scheduled_jobs] if payload.include_tables else [],
+        "hourly_timeline": [h.model_dump() for h in sim.hourly_timeline] if payload.include_charts else [],
+        "benchmark": [b.model_dump() for b in bench] if payload.include_tables else [],
+        "methodology": (
+            "Scope 2 CO2e (kg) = sum(power_kw * PUE_h * carbon_intensity_g_kwh) / 1000. "
+            "Urgent workloads execute immediately at arrival_hour; flexible workloads are shifted via OR-Tools CP-SAT "
+            "subject to deadlines, rack power/CPU/GPU/memory caps, thermal limits, and maintenance windows."
+        )
+        if payload.include_methodology
+        else None,
+        "limitations": [
+            "Avoided emissions represent estimated reductions under the selected baseline and scheduling assumptions, not certified carbon offsets or carbon neutrality.",
+            f"Carbon data classification for this run: {data_type}. Multi-day historical records are limited to the active 24h profile unless persisted runs accumulate.",
+        ],
     }
     db.add(ReportORM(id=report_id, title=payload.title, period=payload.period, payload_json=json.dumps(body)))
-    log_audit(db, "generate_report", "report", report_id, f"Generated {payload.period} report")
+    log_audit(db, "generate_report", "report", report_id, f"Generated {payload.report_type} report")
     db.commit()
     return body
 
@@ -897,13 +1048,100 @@ def v1_get_report(report_id: str, db: Session = Depends(get_db)) -> dict[str, An
     return json.loads(row.payload_json)
 
 
+@v1_router.get("/reports/{report_id}/preview")
+def v1_preview_report(report_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+    return v1_get_report(report_id, db)
+
+
 @v1_router.get("/reports/{report_id}/download")
-def v1_download_report(report_id: str, db: Session = Depends(get_db)) -> JSONResponse:
+def v1_download_report(
+    report_id: str,
+    format: Literal["json", "csv", "xlsx"] = Query(default="json"),
+    db: Session = Depends(get_db),
+) -> Response:
     data = v1_get_report(report_id, db)
+    if format == "csv":
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(["ID", "Name", "Rack", "Start Hour", "End Hour", "Power (kW)", "Baseline CO2 (g)", "Optimized CO2 (g)", "CO2 Saved (g)", "Rationale"])
+        for j in data.get("scheduled_jobs", []):
+            writer.writerow([
+                j["id"],
+                j["name"],
+                f"Rack {j['assigned_server_id']:02d}",
+                j["scheduled_start_hour"],
+                j["scheduled_end_hour"],
+                j["power_kw"],
+                j["baseline_co2_grams"],
+                j["optimized_co2_grams"],
+                j["co2_saved_grams"],
+                j["rationale"],
+            ])
+        return Response(
+            content=buf.getvalue(),
+            media_type="text/csv",
+            headers={"Content-Disposition": f'attachment; filename="{report_id}.csv"'},
+        )
+
+    if format == "xlsx":
+        import openpyxl
+
+        wb = openpyxl.Workbook()
+        ws_sum = wb.active
+        ws_sum.title = "Executive Summary"
+        ws_sum.append(["Metric", "Value"])
+        ws_sum.append(["Title", data.get("title")])
+        ws_sum.append(["Report Type", data.get("report_type")])
+        ws_sum.append(["Region", data.get("region")])
+        ws_sum.append(["Carbon Source", data.get("provenance", {}).get("carbon_source")])
+        ws_sum.append(["Data Type", data.get("provenance", {}).get("data_type")])
+        s = data.get("summary", {})
+        ws_sum.append(["Baseline CO2 (kg)", s.get("baseline_co2_kg")])
+        ws_sum.append(["Optimized CO2 (kg)", s.get("total_co2_kg")])
+        ws_sum.append(["CO2 Avoided (kg)", s.get("co2_saved_kg")])
+        ws_sum.append(["Reduction (%)", s.get("co2_saved_percent")])
+
+        ws_jobs = wb.create_sheet("Workloads")
+        ws_jobs.append(["ID", "Name", "Rack", "Start", "End", "Power (kW)", "CO2 Saved (g)", "Rationale"])
+        for j in data.get("scheduled_jobs", []):
+            ws_jobs.append([
+                j["id"],
+                j["name"],
+                j["assigned_server_id"],
+                j["scheduled_start_hour"],
+                j["scheduled_end_hour"],
+                j["power_kw"],
+                j["co2_saved_grams"],
+                j["rationale"],
+            ])
+
+        ws_carbon = wb.create_sheet("Carbon & Energy 24h")
+        ws_carbon.append(["Hour", "Carbon Intensity (gCO2/kWh)", "Price ($/MWh)", "PUE", "Total IT (kW)"])
+        for h in data.get("hourly_timeline", []):
+            ws_carbon.append([h["hour"], h["carbon_intensity_g_kwh"], h["marginal_price_usd_mwh"], h["facility_pue"], h["total_it_kw"]])
+
+        out_bytes = io.BytesIO()
+        wb.save(out_bytes)
+        return Response(
+            content=out_bytes.getvalue(),
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f'attachment; filename="{report_id}.xlsx"'},
+        )
+
     return JSONResponse(
         content=data,
         headers={"Content-Disposition": f'attachment; filename="{report_id}.json"'},
     )
+
+
+@v1_router.delete("/reports/{report_id}")
+def v1_delete_report(report_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+    row = db.query(ReportORM).filter(ReportORM.id == report_id).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Report not found.")
+    db.delete(row)
+    db.commit()
+    return {"deleted": True, "id": report_id}
 
 
 # ---------------------------------------------------------------------------

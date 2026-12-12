@@ -584,3 +584,35 @@ export function optimizeCarbonSchedule(
     },
   };
 }
+
+export interface BackendWorkloadDto {
+  id: string;
+  name: string;
+  target_server_id: number | null;
+  arrival_hour: number;
+  duration_hours: number;
+  deadline_hour: number;
+  power_kw: number;
+  priority: string;
+}
+
+export function mapBackendWorkloadsToBatchJobs(
+  rows: BackendWorkloadDto[]
+): BatchJob[] {
+  return rows.map((w, idx) => {
+    const rackIndex = w.target_server_id
+      ? (w.target_server_id - 1) % RACK_SPECS.length
+      : idx % RACK_SPECS.length;
+    return {
+      id: w.id,
+      name: w.name,
+      rackId: RACK_SPECS[rackIndex].id,
+      powerDrawKw: w.power_kw,
+      durationHours: w.duration_hours,
+      submittedAt: w.arrival_hour,
+      deadline: w.deadline_hour,
+      cpuLoadPct: Math.min(95, Math.round(30 + w.power_kw * 1.4)),
+      priority: w.priority === "urgent" ? "urgent" : "flex",
+    };
+  });
+}

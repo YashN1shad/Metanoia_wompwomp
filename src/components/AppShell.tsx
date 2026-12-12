@@ -6,8 +6,8 @@ import { usePathname } from "next/navigation";
 import {
   Activity,
   BarChart3,
-  Bot,
   Cpu,
+  FileSpreadsheet,
   FileText,
   HelpCircle,
   Layers,
@@ -20,15 +20,15 @@ import {
 } from "lucide-react";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Overview & Twin", icon: LayoutDashboard },
+  { href: "/", label: "Dashboard & Twin", icon: LayoutDashboard },
   { href: "/workloads", label: "Workloads", icon: Layers },
   { href: "/carbon-intelligence", label: "Carbon Intelligence", icon: Activity },
   { href: "/optimizer", label: "Optimizer & Timeline", icon: Cpu },
-  { href: "/documents", label: "Document Intelligence", icon: FileText },
-  { href: "/ai", label: "AI Command Centre", icon: Bot },
-  { href: "/analytics", label: "Analytics & Reports", icon: BarChart3 },
+  { href: "/documents", label: "Doc Intelligence", icon: FileText },
+  { href: "/reports", label: "Report Generator", icon: FileSpreadsheet },
+  { href: "/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/help", label: "Help Centre", icon: HelpCircle },
-  { href: "/settings", label: "Settings & Audit", icon: Settings },
+  { href: "/settings", label: "Settings", icon: Settings },
 ];
 
 const DEMO_STEPS = [
@@ -50,6 +50,12 @@ const DEMO_STEPS = [
   },
 ];
 
+export function showToast(message: string, tone: "success" | "info" | "error" = "success") {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("carbonshift:toast", { detail: { message, tone } }));
+  }
+}
+
 export default function AppShell({
   children,
   title,
@@ -60,9 +66,27 @@ export default function AppShell({
   subtitle?: string;
 }) {
   const pathname = usePathname();
-  const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [theme, setTheme] = useState<"dark" | "light">(() => {
+    if (typeof window === "undefined") return "dark";
+    return localStorage.getItem("carbonshift-theme") === "light" ? "light" : "dark";
+  });
   const [demoStep, setDemoStep] = useState<number | null>(null);
+  const [toast, setToast] = useState<{ message: string; tone: string } | null>(null);
   const navRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+  }, [theme]);
+
+  useEffect(() => {
+    const onToast = (e: Event) => {
+      const detail = (e as CustomEvent<{ message: string; tone: string }>).detail;
+      setToast(detail);
+      setTimeout(() => setToast(null), 3200);
+    };
+    window.addEventListener("carbonshift:toast", onToast);
+    return () => window.removeEventListener("carbonshift:toast", onToast);
+  }, []);
 
   useEffect(() => {
     const activeEl = navRef.current?.querySelector<HTMLElement>(
@@ -78,6 +102,7 @@ export default function AppShell({
   const toggleTheme = () => {
     const next = theme === "dark" ? "light" : "dark";
     setTheme(next);
+    localStorage.setItem("carbonshift-theme", next);
     document.documentElement.setAttribute("data-theme", next);
   };
 
@@ -178,6 +203,19 @@ export default function AppShell({
 
         <main className="flex-1 p-5">{children}</main>
       </div>
+
+      {/* Toast Notification */}
+      {toast && (
+        <div
+          className={`fixed bottom-5 right-5 z-50 rounded-xl border px-4 py-2.5 text-xs font-medium shadow-xl backdrop-blur-md ${
+            toast.tone === "error"
+              ? "border-rose-400/40 bg-rose-950/90 text-rose-200"
+              : "border-emerald-400/40 bg-[#131A1D]/95 text-emerald-200"
+          }`}
+        >
+          {toast.message}
+        </div>
+      )}
 
       {/* Guided Demo Overlay */}
       {demoStep !== null && (
