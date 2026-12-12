@@ -38,11 +38,11 @@ Then open the local URL in your browser. Optionally place a custom model at `./a
 ## Repository Status
 
 <!-- AUTO-STATUS:START -->
-- **Last Updated:** 2026-12-12 07:26 UTC
-- **Total Commits:** 11
-- **Tracked Files:** 50
-- **Latest Commit:** e00fbd3 — Merge branch 'main' of https://github.com/YashN1shad/Metanoia_wompwomp (Yash N1shad, 2026-12-12)
-- **Top File Types:** `.py` (19), `.pyc` (17), `.js` (5), `.csv` (2), `.yml` (1)
+- **Last Updated:** 2026-12-12 07:49 UTC
+- **Total Commits:** 14
+- **Tracked Files:** 48
+- **Latest Commit:** 63b1495 — feat: 8-rack backend, live India grid/weather feeds, and Stage 1 wiring (Progmetalisking, 2026-12-12)
+- **Top File Types:** `.py` (19), `.pyc` (17), `.js` (5), `.yml` (1), `.md` (1)
 <!-- AUTO-STATUS:END -->
 
 ## Project Structure
@@ -71,9 +71,6 @@ Then open the local URL in your browser. Optionally place a custom model at `./a
 │   ├── .env.example
 │   ├── carbonshift.db
 │   └── requirements.txt
-├── data/
-│   ├── grid_carbon_intensity.csv
-│   └── simulated_datacenter_workloads-v2.csv
 ├── js/
 │   ├── chart.js
 │   ├── data.js
@@ -91,6 +88,9 @@ Then open the local URL in your browser. Optionally place a custom model at `./a
 <!-- AUTO-COMMITS:START -->
 | Commit | Date | Author | Message |
 | --- | --- | --- | --- |
+| `63b1495` | 2026-12-12 | Progmetalisking | feat: 8-rack backend, live India grid/weather feeds, and Stage 1 wiring |
+| `1278dbf` | 2026-12-12 | Progmetalisking | feat: expand Stage 1 to 8 racks and remove mock CSV files |
+| `fbbacbc` | 2026-12-12 | github-actions[bot] | docs: auto-update README.md [skip ci] |
 | `e00fbd3` | 2026-12-12 | Yash N1shad | Merge branch 'main' of https://github.com/YashN1shad/Metanoia_wompwomp |
 | `051ba16` | 2026-12-12 | Yash N1shad | read me update 1y |
 | `9d1d2b6` | 2026-12-12 | github-actions[bot] | docs: auto-update README.md [skip ci] |
@@ -98,7 +98,4 @@ Then open the local URL in your browser. Optionally place a custom model at `./a
 | `745e831` | 2026-12-12 | Progmetalisking | stage 2 |
 | `77913e9` | 2026-12-12 | github-actions[bot] | docs: auto-update README.md [skip ci] |
 | `467c5b9` | 2026-12-12 | Yash N1shad | feat: add 3D carbon-aware data center workload scheduler prototype |
-| `559b057` | 2026-12-12 | github-actions[bot] | docs: auto-update README.md [skip ci] |
-| `960ae8c` | 2026-12-12 | Progmetalisking | docs: add CarbonShift context to README |
-| `7dc28cc` | 2026-12-12 | github-actions[bot] | docs: auto-update README.md [skip ci] |
 <!-- AUTO-COMMITS:END -->
