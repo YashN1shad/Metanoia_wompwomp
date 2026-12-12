@@ -6,42 +6,34 @@ Welcome to **Metanoia_wompwomp**!
 
 ## About
 
-### CarbonShift — Autonomous Carbon-Aware Computing & Workload Optimization Platform
+### CarbonGrid AI / CarbonShift — Carbon-Aware Data Center Workload Scheduler
 
-CarbonShift is an AI-assisted, carbon-aware workload scheduling and infrastructure intelligence platform. It connects electricity grid carbon-intensity intelligence, document-based workload ingestion, mathematical optimization (OR-Tools CP-SAT + heuristics), facility thermal/PUE modeling, and a 3D Data Centre Digital Twin to minimize compute emissions while respecting workload deadlines and capacity constraints.
-
-#### Problem Statement
-
-Data centres and compute clusters consume massive amounts of electricity, yet most batch and AI workloads run immediately regardless of grid carbon intensity. Because renewable generation (solar, wind) fluctuates throughout the day and varies across regions, shifting deferrable workloads to low-carbon windows and cleaner regions can significantly cut Scope 2 emissions without sacrificing SLAs.
+An interactive 3D web prototype for carbon-aware data center workload scheduling built with **HTML, CSS, JavaScript (ESM), and Three.js**. It pairs a live 3D data center viewport with a 24-hour grid carbon intensity simulation engine to show how shifting flexible compute jobs into low-carbon renewable windows reduces Scope 2 emissions.
 
 #### Key Features
 
-- **Autonomous Control Loop:** Continuous monitoring, carbon-aware re-optimization, deadline risk detection, and human-in-the-loop approval controls.
-- **Mathematical & Heuristic Optimization:** Exact **OR-Tools CP-SAT** solver alongside Greedy, Earliest-Deadline-First (EDF), and Immediate baselines, plus multi-region joint optimization and discrete-event simulation.
-- **Real-World & Scenario Carbon Intelligence:** Supports Electricity Maps, WattTime, and open grid data providers with provenance tracking, alongside deterministic scenarios (`default`, `solar_peak`, `windy_night`, `high_carbon`).
-- **Document Intelligence & Workload Ingestion:** Upload CSV, JSON, PDF, DOCX, XLSX, PPTX, XML, Markdown, or image files to automatically parse, classify, deduplicate, validate, and import workloads.
-- **Explainable Scheduling & AI Assistant:** Per-job scheduling rationale, immediate-vs-optimized emissions comparison, and an interactive AI Assistant panel.
-- **3D Data Centre Digital Twin:** Interactive Three.js 3D visualization of server racks, thermal/PUE dynamics, and real-time workload placement, plus Light/Dark themes.
-- **Scenario Lab, Benchmarking & Reporting:** Side-by-side algorithm benchmarking, SCI (Software Carbon Intensity) accounting, and downloadable PDF/JSON reports.
+- **Interactive 3D Data Center Viewport (`js/scene3d.js`):**
+  - Loads `./assets/data-center.glb` via `GLTFLoader` with `OrbitControls` and soft studio lighting, and automatically falls back to a procedural low-poly 3D data center when no GLB file is present.
+  - Configures 6 clickable server racks (`Server Rack 01`–`Server Rack 06`) synced with a 6-server selector bar.
+  - Highlights the selected rack with a **bluish-green (`#00efc8`) aura, wireframe outline, floor ring, and point light**, and updates each rack's emissive status LEDs in real time (**green** when running low-carbon jobs, **amber** when holding queued jobs during high-carbon hours, **dim** when idle).
+- **24-Hour Carbon-Aware Scheduling Engine (`js/scheduler.js`, `js/data.js`):**
+  - Uses the `IN-SO` 24-hour grid carbon intensity curve (`data/grid_carbon_intensity.csv`, dipping to `234 gCO₂/kWh` at `11:00 UTC`) and assigns all 40 jobs from `data/simulated_datacenter_workloads-v2.csv` to **Server Rack 01** (leaving `Server Rack 02`–`06` blank).
+  - **Baseline Mode:** Executes every job immediately at `arrival_hour` (`1,084.9 kg CO₂e`).
+  - **Carbon-Aware Mode:** Runs `urgent` jobs immediately and shifts `flexible` jobs (`high`, `medium`, `low`) to the lowest-carbon contiguous window before `deadline_hour` (`885.3 kg CO₂e`, saving **`199.6 kg` / `18.4%` CO₂e**).
+- **Simulation Dashboard & 24h Chart (`index.html`, `js/chart.js`, `js/main.js`):**
+  - Mode toggle (`Baseline Mode` vs `Carbon-Aware Mode`), Play/Pause 24-hour simulation, speed selector (`1x`, `2x`, `4x`), and timeline scrubber (`00:00`–`23:00 UTC`).
+  - Live KPI cards for **Total CO₂ Saved**, **Active Server Details** (power draw, job counts, per-rack CO₂ saved), and **Current Grid Carbon Intensity** (`gCO₂/kWh`, carbon-free share, electricity price).
+  - Interactive HTML5 Canvas chart plotting the 24-hour carbon curve alongside scheduled workload blocks (with dashed baseline ghosts for shifted jobs and hover tooltips) plus a filterable workload queue table.
 
-#### Technology Stack
+#### Running Locally
 
-- **Backend:** Python 3.11+, FastAPI, Uvicorn, Pydantic, Google OR-Tools (CP-SAT), scikit-learn, NumPy, SQLAlchemy (SQLite), HTTPX, `python-docx`, `openpyxl`, `python-pptx`, `pypdf`, `Pillow`.
-- **Frontend:** React 18, Vite, Tailwind CSS, Three.js, Recharts, Lucide Icons, jsPDF & jsPDF-AutoTable.
-- **Containers:** Docker & Docker Compose (`docker-compose.yml`, `backend/Dockerfile`).
+Serve the repository root with any static HTTP server (required for ES modules), for example:
 
-#### Installation & Setup
+```bash
+npx serve .
+```
 
-- **Prerequisites:** Python 3.10+ (tested with Python 3.11), Node.js 18+, and `npm`.
-- **Environment (Optional):** Copy `.env.example` to `.env` to connect live external grid APIs (falls back to deterministic scenarios when unconfigured).
-- **Backend:** `cd backend`, create/activate a `.venv`, `pip install -r requirements.txt`, and run `.\.venv\Scripts\uvicorn app.main:app --reload --port 8000`.
-- **Frontend:** `cd frontend`, `npm install`, and run `npm run dev` (serves on `http://127.0.0.1:5173`).
-- **Tests:** `cd backend` and run `.\.venv\Scripts\python.exe -m unittest discover -s tests -v`.
-
-#### Limitations & Future Roadmap
-
-- **Limitations:** Live Electricity Maps / WattTime feeds require `.env` credentials (otherwise deterministic profiles are used); image OCR degrades gracefully without native OCR binaries; Kubernetes integration generates job manifests/adapters unless connected to a live cluster.
-- **Roadmap:** Live Prometheus/Kubernetes telemetry feedback, expanded regional grid connectors (EIA, ENTSO-E, National Grid ESO), and RBAC with multi-tenant workspaces.
+Then open the local URL in your browser. Optionally place a custom model at `./assets/data-center.glb` to replace the procedural 3D racks.
 
 ## Repository Status
 
