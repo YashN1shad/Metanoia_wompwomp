@@ -46,11 +46,11 @@ Data centres and compute clusters consume massive amounts of electricity, yet mo
 ## Repository Status
 
 <!-- AUTO-STATUS:START -->
-- **Last Updated:** 2026-12-12 04:59 UTC
-- **Total Commits:** 1
-- **Tracked Files:** 3
-- **Latest Commit:** 61ef048 — feat: add auto-updating README and GitHub Actions workflow (Yash N1shad, 2026-12-12)
-- **Top File Types:** `.py` (1), `.yml` (1), `.md` (1)
+- **Last Updated:** 2026-12-12 06:08 UTC
+- **Total Commits:** 5
+- **Tracked Files:** 12
+- **Latest Commit:** 467c5b9 — feat: add 3D carbon-aware data center workload scheduler prototype (Yash N1shad, 2026-12-12)
+- **Top File Types:** `.js` (5), `.csv` (2), `.py` (1), `.yml` (1), `.md` (1)
 <!-- AUTO-STATUS:END -->
 
 ## Project Structure
@@ -63,7 +63,18 @@ Data centres and compute clusters consume massive amounts of electricity, yet mo
 │   │   └── update_readme.py
 │   └── workflows/
 │       └── update-readme.yml
-└── README.md
+├── data/
+│   ├── grid_carbon_intensity.csv
+│   └── simulated_datacenter_workloads-v2.csv
+├── js/
+│   ├── chart.js
+│   ├── data.js
+│   ├── main.js
+│   ├── scene3d.js
+│   └── scheduler.js
+├── index.html
+├── README.md
+└── styles.css
 ```
 <!-- AUTO-TREE:END -->
 
@@ -72,5 +83,9 @@ Data centres and compute clusters consume massive amounts of electricity, yet mo
 <!-- AUTO-COMMITS:START -->
 | Commit | Date | Author | Message |
 | --- | --- | --- | --- |
+| `467c5b9` | 2026-12-12 | Yash N1shad | feat: add 3D carbon-aware data center workload scheduler prototype |
+| `559b057` | 2026-12-12 | github-actions[bot] | docs: auto-update README.md [skip ci] |
+| `960ae8c` | 2026-12-12 | Progmetalisking | docs: add CarbonShift context to README |
+| `7dc28cc` | 2026-12-12 | github-actions[bot] | docs: auto-update README.md [skip ci] |
 | `61ef048` | 2026-12-12 | Yash N1shad | feat: add auto-updating README and GitHub Actions workflow |
 <!-- AUTO-COMMITS:END -->
