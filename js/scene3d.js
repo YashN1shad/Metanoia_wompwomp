@@ -3,12 +3,14 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 const RACK_SLOTS = [
-  { id: 1, x: -5.0, z: -1.6 },
-  { id: 2, x: -3.0, z: -1.6 },
-  { id: 3, x: -1.0, z: -1.6 },
-  { id: 4, x: 1.0, z: -1.6 },
-  { id: 5, x: 3.0, z: -1.6 },
-  { id: 6, x: 5.0, z: -1.6 },
+  { id: 1, x: -7.0, z: -1.6 },
+  { id: 2, x: -5.0, z: -1.6 },
+  { id: 3, x: -3.0, z: -1.6 },
+  { id: 4, x: -1.0, z: -1.6 },
+  { id: 5, x: 1.0, z: -1.6 },
+  { id: 6, x: 3.0, z: -1.6 },
+  { id: 7, x: 5.0, z: -1.6 },
+  { id: 8, x: 7.0, z: -1.6 },
 ];
 
 const STATUS_COLORS = {

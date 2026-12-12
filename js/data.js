@@ -120,4 +120,6 @@ export const SERVERS = [
   { id: 4, name: "Server Rack 04", role: "Standby Rack (Unassigned)" },
   { id: 5, name: "Server Rack 05", role: "Standby Rack (Unassigned)" },
   { id: 6, name: "Server Rack 06", role: "Standby Rack (Unassigned)" },
+  { id: 7, name: "Server Rack 07", role: "Standby Rack (Unassigned)" },
+  { id: 8, name: "Server Rack 08", role: "Standby Rack (Unassigned)" },
 ];

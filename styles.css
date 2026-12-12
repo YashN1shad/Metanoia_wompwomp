@@ -264,19 +264,19 @@ body {
   color: var(--text-muted);
 }
 
-/* 6-Server Selector Bar */
+/* 8-Server Selector Bar */
 .server-selector-wrap {
   position: absolute;
   bottom: 1rem;
   left: 50%;
   transform: translateX(-50%);
   z-index: 10;
-  width: min(94%, 960px);
+  width: min(96%, 1120px);
 }
 
 .server-selector-bar {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 0.5rem;
   padding: 0.5rem;
   background: rgba(10, 18, 32, 0.84);
@@ -708,6 +708,6 @@ body {
     grid-template-columns: 1fr;
   }
   .server-selector-bar {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
