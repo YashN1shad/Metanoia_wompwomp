@@ -559,6 +559,9 @@ async def v1_document_upload(
         raise HTTPException(status_code=400, detail=f"Unsupported file extension '.{ext}'.")
 
     content = await file.read()
+    max_upload_bytes = 10 * 1024 * 1024
+    if len(content) > max_upload_bytes:
+        raise HTTPException(status_code=413, detail="Uploaded file exceeds 10 MB limit.")
     try:
         parsed = parse_workload_bytes(filename, content)
     except Exception as exc:
