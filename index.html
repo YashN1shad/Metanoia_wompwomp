@@ -198,12 +198,21 @@
                 Powered by <code>OR-Tools CP-SAT</code> across 8 racks &amp; 24-hour live grid carbon telemetry
               </p>
             </div>
-            <div class="filter-pills" id="job-filter-pills">
-              <button class="filter-btn active" type="button" data-filter="all">All</button>
-              <button class="filter-btn" type="button" data-filter="running">Running</button>
-              <button class="filter-btn" type="button" data-filter="queued">Queued</button>
-              <button class="filter-btn" type="button" data-filter="shifted">Shifted</button>
-              <button class="filter-btn" type="button" data-filter="urgent">Urgent</button>
+            <div class="table-actions">
+              <div class="upload-group">
+                <input type="file" id="csv-upload-input" accept=".csv" hidden />
+                <button class="upload-btn" id="csv-upload-btn" type="button">
+                  Upload CSV → Rack 01
+                </button>
+                <span id="upload-status" class="upload-status"></span>
+              </div>
+              <div class="filter-pills" id="job-filter-pills">
+                <button class="filter-btn active" type="button" data-filter="all">All</button>
+                <button class="filter-btn" type="button" data-filter="running">Running</button>
+                <button class="filter-btn" type="button" data-filter="queued">Queued</button>
+                <button class="filter-btn" type="button" data-filter="shifted">Shifted</button>
+                <button class="filter-btn" type="button" data-filter="urgent">Urgent</button>
+              </div>
             </div>
           </div>
 

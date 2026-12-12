@@ -115,6 +115,21 @@ class TestCarbonShiftAPI(unittest.TestCase):
             self.assertEqual(bench.status_code, 200)
             self.assertEqual(len(bench.json()["results"]), 4)
 
+    def test_csv_upload_assigns_selected_rack(self) -> None:
+        csv_content = (
+            "name,arrival_hour,duration_hours,deadline_hour,power_kw,priority,preemptible\n"
+            "Custom CSV Rack7 Job,10,2,18,15.0,flexible,true\n"
+        ).encode("utf-8")
+        with self.client as client:
+            res = client.post(
+                "/api/workloads/upload?target_server_id=7",
+                files={"file": ("rack7_jobs.csv", csv_content, "text/csv")},
+            )
+            self.assertEqual(res.status_code, 200)
+            data = res.json()
+            self.assertEqual(data["imported_count"], 1)
+            self.assertEqual(data["workloads"][0]["target_server_id"], 7)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -16,26 +16,47 @@ def _parse_bool(val: Any) -> bool:
     return str(val).strip().lower() in ("true", "1", "yes", "y")
 
 
+def _extract_hour(val: Any, default: int) -> int:
+    if val is None or str(val).strip() == "":
+        return default
+    s = str(val).strip()
+    if "T" in s:
+        m = re.search(r"T(\d{2}):", s)
+        if m:
+            return int(m.group(1))
+    return int(float(s))
+
+
 def _normalize_row(raw: dict[str, Any]) -> WorkloadIn:
     """Normalize a raw dictionary into a validated WorkloadIn."""
     lowered = {str(k).strip().lower(): v for k, v in raw.items() if k is not None}
 
-    name = str(lowered.get("name") or lowered.get("job_name") or "Imported Workload").strip()
+    name = str(
+        lowered.get("name") or lowered.get("job_name") or lowered.get("workload_type") or "Imported Workload"
+    ).strip()
     target_raw = lowered.get("target_server_id") or lowered.get("rack_id")
     target_server_id = (
         int(target_raw) if target_raw not in (None, "", "null", "None", "auto") else None
     )
-    arrival_hour = int(lowered.get("arrival_hour", 0))
-    duration_hours = int(lowered.get("duration_hours", 1))
-    deadline_hour = int(lowered.get("deadline_hour", min(24, arrival_hour + duration_hours)))
-    power_kw = float(lowered.get("power_kw", 20.0))
+    arrival_hour = _extract_hour(lowered.get("arrival_hour") or lowered.get("earliest_start_utc"), 0)
+    duration_hours = int(float(lowered.get("duration_hours", 1)))
+    deadline_raw = lowered.get("deadline_hour") or lowered.get("deadline_utc")
+    deadline_hour = (
+        _extract_hour(deadline_raw, min(24, arrival_hour + duration_hours))
+        if deadline_raw is not None
+        else min(24, arrival_hour + duration_hours)
+    )
+    if deadline_hour <= arrival_hour and deadline_hour == 23:
+        deadline_hour = 24
+    power_kw = float(lowered.get("power_kw") or lowered.get("power_demand_kw") or 20.0)
     cpu_cores = int(lowered.get("cpu_cores", 4))
     gpu_count = int(lowered.get("gpu_count", 0))
     memory_gb = int(lowered.get("memory_gb", 16))
     priority_raw = str(lowered.get("priority", "flexible")).strip().lower()
     priority = "urgent" if priority_raw == "urgent" else "flexible"
     preemptible = _parse_bool(lowered.get("preemptible", lowered.get("is_interruptible", False)))
-    job_id = str(lowered.get("id")).strip() if lowered.get("id") else f"job-{uuid.uuid4().hex[:8]}"
+    raw_id = lowered.get("id") or lowered.get("workload_id")
+    job_id = str(raw_id).strip() if raw_id else f"job-{uuid.uuid4().hex[:8]}"
 
     return WorkloadIn(
         id=job_id,

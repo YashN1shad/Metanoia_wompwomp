@@ -121,6 +121,9 @@ const els = {
   scheduleChart: document.getElementById("schedule-chart"),
   chartTooltip: document.getElementById("chart-tooltip"),
   tableTitle: document.getElementById("table-title"),
+  csvUploadInput: document.getElementById("csv-upload-input"),
+  csvUploadBtn: document.getElementById("csv-upload-btn"),
+  uploadStatus: document.getElementById("upload-status"),
   jobFilterPills: document.getElementById("job-filter-pills"),
   workloadTbody: document.getElementById("workload-tbody"),
 };
@@ -150,7 +153,6 @@ function selectServer(serverId, { from3D = false } = {}) {
     scene3d.setSelectedServer(serverId, { focusCamera: true });
   }
   renderAll();
-  hydrateFromBackend();
 }
 
 function setMode(mode) {
@@ -158,14 +160,12 @@ function setMode(mode) {
   els.modeBaselineBtn.classList.toggle("active", mode === "baseline");
   els.modeAwareBtn.classList.toggle("active", mode === "carbon-aware");
   renderAll();
-  hydrateFromBackend();
 }
 
 function setHour(hour) {
   state.currentHour = Math.max(0, Math.min(23, Number(hour)));
   els.hourScrubber.value = String(state.currentHour);
   renderAll();
-  hydrateFromBackend();
 }
 
 function togglePlayback() {
@@ -270,6 +270,9 @@ function renderWorkloadTable() {
   const serverJobs = scheduledJobs.filter((j) => j.target_server_id === state.selectedServerId);
   const selectedMeta = SERVERS.find((s) => s.id === state.selectedServerId);
 
+  if (els.csvUploadBtn) {
+    els.csvUploadBtn.textContent = `Upload CSV → Rack ${String(state.selectedServerId).padStart(2, "0")}`;
+  }
   els.tableTitle.textContent = `${selectedMeta.name} — Workload Queue (${serverJobs.length} Jobs)`;
   els.chartSubtitle.textContent =
     serverJobs.length === 0
@@ -394,6 +397,46 @@ els.resetSimBtn.addEventListener("click", () => {
 });
 els.resetCameraBtn.addEventListener("click", () => scene3d.resetCamera());
 
+els.csvUploadBtn?.addEventListener("click", () => {
+  els.csvUploadInput?.click();
+});
+
+els.csvUploadInput?.addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+
+  const rackId = state.selectedServerId;
+  const formData = new FormData();
+  formData.append("file", file);
+
+  if (els.uploadStatus) {
+    els.uploadStatus.textContent = `Uploading to Rack ${String(rackId).padStart(2, "0")}...`;
+  }
+
+  try {
+    const res = await fetch(`${API_BASE}/workloads/upload?target_server_id=${rackId}`, {
+      method: "POST",
+      body: formData,
+    });
+    const payload = await res.json();
+    if (!res.ok) {
+      throw new Error(payload.detail || "Upload failed");
+    }
+    if (els.uploadStatus) {
+      els.uploadStatus.textContent = `Imported ${payload.imported_count} job(s) to Rack ${String(rackId).padStart(2, "0")}${
+        payload.skipped_duplicates ? ` (${payload.skipped_duplicates} dup skipped)` : ""
+      }`;
+    }
+    await hydrateFromBackend();
+  } catch (err) {
+    if (els.uploadStatus) {
+      els.uploadStatus.textContent = `Upload error: ${err.message}`;
+    }
+  } finally {
+    e.target.value = "";
+  }
+});
+
 els.jobFilterPills.querySelectorAll(".filter-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     state.filter = btn.dataset.filter;
@@ -405,3 +448,4 @@ els.jobFilterPills.querySelectorAll(".filter-btn").forEach((btn) => {
 
 // Initial render
 renderAll();
+hydrateFromBackend();

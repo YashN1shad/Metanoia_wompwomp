@@ -1,0 +1,37 @@
+name,arrival_hour,duration_hours,deadline_hour,power_kw,cpu_cores,gpu_count,memory_gb,priority,preemptible
+Karnataka Grid Telemetry ETL,0,2,10,12.0,16,0,64,flexible,true
+Nightly Checkpoint Compaction,1,2,12,10.5,12,0,48,flexible,true
+Sensor Anomaly Batch Scan,2,3,14,14.0,16,0,64,flexible,true
+Smart Meter Parquet Rollup,3,2,15,11.0,16,0,64,flexible,true
+Solar Irradiance Forecast Prep,4,2,13,13.5,20,1,64,flexible,true
+Substation Load Curve Aggregator,5,3,16,15.0,24,0,96,flexible,true
+DISCOM Billing Ledger Sync,6,2,8,14.0,16,0,64,urgent,false
+EV Charger Telemetry Ingest,6,3,17,12.5,16,0,64,flexible,true
+Kannada ASR Model Fine-Tune,7,4,18,22.0,24,2,128,flexible,true
+Realtime Fraud Scoring API,8,2,10,18.0,24,1,96,urgent,false
+Traffic Vision Edge Sync,8,3,17,16.0,16,1,64,flexible,true
+Wind Turbine SCADA Analytics,9,3,18,15.5,20,0,96,flexible,true
+UPI Risk Inference Burst,9,2,11,20.0,24,1,96,urgent,false
+Satellite Rooftop Solar Detect,10,3,19,21.0,24,2,128,flexible,false
+Geo-Index Vector Rebuild,10,4,20,19.0,24,2,128,flexible,true
+Midday Solar Curtailment Sim,11,2,16,14.5,16,1,64,flexible,false
+Agri-Weather Microclimate Model,11,3,20,17.0,24,1,96,flexible,true
+Cloud Backup Deduplication,12,2,21,9.5,12,0,48,flexible,true
+Video Stream Transcode Batch,12,3,21,18.5,20,2,96,flexible,true
+ERP Invoice OCR Pipeline,13,2,22,12.0,16,1,64,flexible,true
+Hydro Reservoir Inflow Sim,13,3,22,16.5,24,0,96,flexible,false
+Clickstream Sessionizer,14,2,22,11.5,16,0,64,flexible,true
+LLM Embedding Index Refresh,14,3,23,20.0,24,2,128,flexible,true
+Peak Evening Load Balancer,15,2,17,15.0,20,0,64,urgent,false
+Transit Route Optimizer,15,3,23,14.0,16,1,64,flexible,true
+Cold-Tier Archive Encryption,16,2,24,9.0,12,0,48,flexible,true
+Synthetic Training Augmentation,16,3,24,19.5,24,2,128,flexible,true
+Live Sports HLS Packaging,17,2,19,17.5,20,1,96,urgent,false
+Warehouse Inventory Reconcile,17,3,24,11.0,16,0,64,flexible,true
+Evening API Canary Verification,18,2,20,13.0,16,0,64,urgent,false
+Distributed Raytrace Render,18,3,24,21.0,24,2,128,flexible,true
+Nightly CI Container Build,19,2,24,12.0,16,0,64,flexible,true
+Audit Log WORM Archival,20,1,21,8.5,8,0,32,urgent,false
+Graph Fraud Feature Backfill,20,2,24,14.5,20,1,96,flexible,true
+PostgreSQL WAL Snapshot,21,2,24,9.0,12,0,48,flexible,true
+Zero-Downtime Index Vacuum,22,2,24,8.0,8,0,32,flexible,true

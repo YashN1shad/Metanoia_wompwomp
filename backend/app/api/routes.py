@@ -93,6 +93,12 @@ def list_workloads(db: Session = Depends(get_db)) -> list[WorkloadOut]:
 async def upload_workloads(
     request: Request,
     file: Optional[UploadFile] = File(default=None),
+    target_server_id: Optional[int] = Query(
+        default=None,
+        ge=1,
+        le=8,
+        description="Optional rack ID (1-8) to assign all uploaded workloads to",
+    ),
     db: Session = Depends(get_db),
 ) -> UploadWorkloadsResponse:
     """Parse, validate, deduplicate, and persist uploaded workloads into SQLite."""
@@ -117,6 +123,10 @@ async def upload_workloads(
             incoming = [WorkloadIn(**item) for item in items]
         except Exception as exc:
             raise HTTPException(status_code=400, detail=f"Invalid JSON workload payload: {exc}") from exc
+
+    if target_server_id is not None:
+        for item in incoming:
+            item.target_server_id = target_server_id
 
     existing = load_all_workloads(db)
     accepted, skipped = deduplicate_workloads(incoming, existing)
