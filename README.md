@@ -41,11 +41,11 @@ uvicorn app.main:app --reload --port 8000
 ## Repository Status
 
 <!-- AUTO-STATUS:START -->
-- **Last Updated:** 2026-12-12 09:28 UTC
-- **Total Commits:** 16
-- **Tracked Files:** 50
-- **Latest Commit:** d66ae81 — feat: 8-rack backend, CSV upload to selected rack, and Stage 1 wiring (Progmetalisking, 2026-12-12)
-- **Top File Types:** `.py` (19), `.pyc` (17), `.js` (5), `.yml` (1), `.json` (1)
+- **Last Updated:** 2026-12-12 10:01 UTC
+- **Total Commits:** 18
+- **Tracked Files:** 67
+- **Latest Commit:** 8b9d013 — frontend backend link (Yash N1shad, 2026-12-12)
+- **Top File Types:** `.py` (19), `.pyc` (17), `.tsx` (9), `.svg` (5), `.json` (4)
 <!-- AUTO-STATUS:END -->
 
 ## Project Structure
@@ -76,16 +76,37 @@ uvicorn app.main:app --reload --port 8000
 │   ├── .env.example
 │   ├── carbonshift.db
 │   └── requirements.txt
-├── js/
-│   ├── chart.js
-│   ├── data.js
-│   ├── main.js
-│   ├── scene3d.js
-│   └── scheduler.js
-├── index.html
+├── public/
+│   ├── file.svg
+│   ├── globe.svg
+│   ├── next.svg
+│   ├── vercel.svg
+│   └── window.svg
+├── src/
+│   ├── app/
+│   │   ├── favicon.ico
+│   │   ├── globals.css
+│   │   ├── layout.tsx
+│   │   └── page.tsx
+│   ├── components/
+│   │   ├── BottomRackStrip.tsx
+│   │   ├── CarbonShiftDashboard.tsx
+│   │   ├── DataCenterCanvas.tsx
+│   │   ├── EmissionsModal.tsx
+│   │   ├── LeftTelemetryColumn.tsx
+│   │   ├── RightInspectorColumn.tsx
+│   │   └── TopNav.tsx
+│   └── lib/
+│       └── carbonScheduler.ts
+├── .gitignore
+├── AGENTS.md
+├── eslint.config.mjs
+├── next.config.ts
+├── package-lock.json
+├── package.json
 ├── README.md
 ├── sample_workloads_36.csv
-└── styles.css
+└── tsconfig.json
 ```
 <!-- AUTO-TREE:END -->
 
@@ -94,6 +115,8 @@ uvicorn app.main:app --reload --port 8000
 <!-- AUTO-COMMITS:START -->
 | Commit | Date | Author | Message |
 | --- | --- | --- | --- |
+| `8b9d013` | 2026-12-12 | Yash N1shad | frontend backend link |
+| `ff69507` | 2026-12-12 | github-actions[bot] | docs: auto-update README.md [skip ci] |
 | `d66ae81` | 2026-12-12 | Progmetalisking | feat: 8-rack backend, CSV upload to selected rack, and Stage 1 wiring |
 | `9a17bac` | 2026-12-12 | github-actions[bot] | docs: auto-update README.md [skip ci] |
 | `63b1495` | 2026-12-12 | Progmetalisking | feat: 8-rack backend, live India grid/weather feeds, and Stage 1 wiring |
@@ -102,6 +125,4 @@ uvicorn app.main:app --reload --port 8000
 | `e00fbd3` | 2026-12-12 | Yash N1shad | Merge branch 'main' of https://github.com/YashN1shad/Metanoia_wompwomp |
 | `051ba16` | 2026-12-12 | Yash N1shad | read me update 1y |
 | `9d1d2b6` | 2026-12-12 | github-actions[bot] | docs: auto-update README.md [skip ci] |
-| `c7f73dd` | 2026-12-12 | Progmetalisking | Merge branch 'main' of https://github.com/YashN1shad/Metanoia_wompwomp |
-| `745e831` | 2026-12-12 | Progmetalisking | stage 2 |
 <!-- AUTO-COMMITS:END -->
