@@ -41,11 +41,11 @@ uvicorn app.main:app --reload --port 8000
 ## Repository Status
 
 <!-- AUTO-STATUS:START -->
-- **Last Updated:** 2026-12-12 11:20 UTC
-- **Total Commits:** 26
-- **Tracked Files:** 93
-- **Latest Commit:** e9e9421 — Merge remote-tracking branch 'origin/main' (Yash N1shad, 2026-12-12)
-- **Top File Types:** `.py` (20), `.tsx` (19), `.pyc` (17), `.md` (10), `.json` (5)
+- **Last Updated:** 2026-12-12 11:30 UTC
+- **Total Commits:** 28
+- **Tracked Files:** 90
+- **Latest Commit:** 18727c0 — chore: remove Vercel-specific config files (Yash N1shad, 2026-12-12)
+- **Top File Types:** `.py` (20), `.tsx` (19), `.pyc` (17), `.md` (10), `.svg` (5)
 <!-- AUTO-STATUS:END -->
 
 ## Project Structure
@@ -122,9 +122,7 @@ uvicorn app.main:app --reload --port 8000
 │   └── lib/
 │       ├── api.ts
 │       └── carbonScheduler.ts
-├── .env.example
 ├── .gitignore
-├── .vercelignore
 ├── AGENTS.md
 ├── eslint.config.mjs
 ├── next.config.ts
@@ -132,8 +130,7 @@ uvicorn app.main:app --reload --port 8000
 ├── package.json
 ├── README.md
 ├── sample_workloads_36.csv
-├── tsconfig.json
-└── vercel.json
+└── tsconfig.json
 ```
 <!-- AUTO-TREE:END -->
 
@@ -142,6 +139,8 @@ uvicorn app.main:app --reload --port 8000
 <!-- AUTO-COMMITS:START -->
 | Commit | Date | Author | Message |
 | --- | --- | --- | --- |
+| `18727c0` | 2026-12-12 | Yash N1shad | chore: remove Vercel-specific config files |
+| `4f60f03` | 2026-12-12 | github-actions[bot] | docs: auto-update README.md [skip ci] |
 | `e9e9421` | 2026-12-12 | Yash N1shad | Merge remote-tracking branch 'origin/main' |
 | `d9eca3c` | 2026-12-12 | Yash N1shad | docs: sync README |
 | `448f79f` | 2026-12-12 | Yash N1shad | feat: CarbonShift Vercel-ready Next.js frontend, Report Generator, and Doc Intelligence 2.0 |
@@ -150,6 +149,4 @@ uvicorn app.main:app --reload --port 8000
 | `17b5a63` | 2026-12-12 | Yash N1shad | Merge branch 'main' of https://github.com/YashN1shad/Metanoia_wompwomp |
 | `9d79187` | 2026-12-12 | Yash N1shad | change1met |
 | `a2f2362` | 2026-12-12 | github-actions[bot] | docs: auto-update README.md [skip ci] |
-| `8b9d013` | 2026-12-12 | Yash N1shad | frontend backend link |
-| `ff69507` | 2026-12-12 | github-actions[bot] | docs: auto-update README.md [skip ci] |
 <!-- AUTO-COMMITS:END -->
