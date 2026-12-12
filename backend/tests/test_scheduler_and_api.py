@@ -116,9 +116,12 @@ class TestCarbonShiftAPI(unittest.TestCase):
             self.assertEqual(len(bench.json()["results"]), 4)
 
     def test_csv_upload_assigns_selected_rack(self) -> None:
+        import uuid
+
+        unique_name = f"Custom CSV Rack7 Job {uuid.uuid4().hex[:6]}"
         csv_content = (
             "name,arrival_hour,duration_hours,deadline_hour,power_kw,priority,preemptible\n"
-            "Custom CSV Rack7 Job,10,2,18,15.0,flexible,true\n"
+            f"{unique_name},10,2,18,15.0,flexible,true\n"
         ).encode("utf-8")
         with self.client as client:
             res = client.post(
@@ -129,6 +132,31 @@ class TestCarbonShiftAPI(unittest.TestCase):
             data = res.json()
             self.assertEqual(data["imported_count"], 1)
             self.assertEqual(data["workloads"][0]["target_server_id"], 7)
+
+    def test_v1_modules_endpoints(self) -> None:
+        with self.client as client:
+            c_cur = client.get("/api/v1/carbon/current?region=ap-south")
+            self.assertEqual(c_cur.status_code, 200)
+            self.assertIn("data_type", c_cur.json())
+
+            w_val = client.post(
+                "/api/v1/workloads/validate",
+                json=[{"id": "v1-test", "name": "Test", "arrival_hour": 2, "duration_hours": 2, "deadline_hour": 8, "power_kw": 12.0}],
+            )
+            self.assertEqual(w_val.status_code, 200)
+            self.assertEqual(w_val.json()["valid_count"], 1)
+
+            ai = client.post("/api/v1/ai/chat", json={"message": "Explain carbon intensity", "region": "ap-south"})
+            self.assertEqual(ai.status_code, 200)
+            self.assertIn("reply", ai.json())
+
+            help_res = client.get("/api/v1/help/search?q=energymap")
+            self.assertEqual(help_res.status_code, 200)
+            self.assertGreaterEqual(len(help_res.json()), 1)
+
+            rep = client.post("/api/v1/reports/generate", json={"title": "Test Report", "period": "daily", "region": "ap-south"})
+            self.assertEqual(rep.status_code, 200)
+            self.assertIn("summary", rep.json())
 
 
 if __name__ == "__main__":

@@ -7,6 +7,7 @@ import LeftTelemetryColumn from "@/components/LeftTelemetryColumn";
 import RightInspectorColumn from "@/components/RightInspectorColumn";
 import BottomRackStrip from "@/components/BottomRackStrip";
 import EmissionsModal, { type ModalTab } from "@/components/EmissionsModal";
+import AppShell from "@/components/AppShell";
 import {
   DEFAULT_BATCH_JOBS,
   REGION_FORECASTS,
@@ -125,7 +126,8 @@ export default function CarbonShiftDashboard() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#111317] text-slate-100">
+    <AppShell>
+      <div className="flex min-h-screen flex-col bg-[#111317] text-slate-100">
       <TopNav
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
@@ -189,6 +191,7 @@ export default function CarbonShiftDashboard() {
       </main>
 
       <EmissionsModal
+        key={`${modalTab}-${selectedRack.id}-${modalOpen ? "open" : "closed"}`}
         isOpen={modalOpen}
         initialTab={modalTab}
         onClose={() => {
@@ -202,6 +205,7 @@ export default function CarbonShiftDashboard() {
         selectedRack={selectedRack}
         onAddJob={handleAddJob}
       />
-    </div>
+      </div>
+    </AppShell>
   );
 }

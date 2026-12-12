@@ -40,13 +40,6 @@ export default function EmissionsModal({
   const [submittedAt, setSubmittedAt] = useState(9);
   const [deadline, setDeadline] = useState(17);
 
-  React.useEffect(() => {
-    if (isOpen) {
-      setTab(initialTab);
-      setRackId(selectedRack.id);
-    }
-  }, [isOpen, initialTab, selectedRack.id]);
-
   if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {

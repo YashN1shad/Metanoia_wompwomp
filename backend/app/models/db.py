@@ -63,6 +63,89 @@ class TelemetrySnapshotORM(Base):
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
 
+class DocumentStagingORM(Base):
+    __tablename__ = "document_stagings"
+
+    id = Column(String, primary_key=True, index=True)
+    filename = Column(String, nullable=False)
+    file_type = Column(String, nullable=False)
+    status = Column(String, nullable=False, default="preview_ready")
+    extracted_json = Column(Text, nullable=False, default="[]")
+    warnings_json = Column(Text, nullable=False, default="[]")
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class AIConversationORM(Base):
+    __tablename__ = "ai_conversations"
+
+    id = Column(String, primary_key=True, index=True)
+    title = Column(String, nullable=False)
+    messages_json = Column(Text, nullable=False, default="[]")
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class ReportORM(Base):
+    __tablename__ = "reports"
+
+    id = Column(String, primary_key=True, index=True)
+    title = Column(String, nullable=False)
+    period = Column(String, nullable=False, default="daily")
+    payload_json = Column(Text, nullable=False, default="{}")
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class NotificationORM(Base):
+    __tablename__ = "notifications"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    title = Column(String, nullable=False)
+    message = Column(Text, nullable=False)
+    level = Column(String, nullable=False, default="info")
+    is_read = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class AuditLogORM(Base):
+    __tablename__ = "audit_logs"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    action = Column(String, nullable=False, index=True)
+    actor = Column(String, nullable=False, default="operator")
+    entity_type = Column(String, nullable=False)
+    entity_id = Column(String, nullable=True)
+    details = Column(Text, nullable=False, default="")
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+def log_audit(
+    db: Session,
+    action: str,
+    entity_type: str,
+    entity_id: str | None = None,
+    details: str = "",
+    actor: str = "operator",
+) -> None:
+    db.add(
+        AuditLogORM(
+            action=action,
+            actor=actor,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            details=details,
+        )
+    )
+
+
+def create_notification(
+    db: Session,
+    title: str,
+    message: str,
+    level: str = "info",
+) -> None:
+    db.add(NotificationORM(title=title, message=message, level=level))
+
+
 def init_db() -> None:
     """Create tables (migrating old schema if needed) and auto-seed the 8-rack queue."""
     inspector = inspect(engine)

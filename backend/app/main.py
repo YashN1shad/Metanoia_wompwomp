@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import router as api_router
+from app.api.v1 import v1_router
 from app.config import get_settings
 from app.models.db import init_db
 
@@ -38,3 +39,4 @@ app.add_middleware(
 )
 
 app.include_router(api_router)
+app.include_router(v1_router)
