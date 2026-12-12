@@ -38,11 +38,11 @@ Then open the local URL in your browser. Optionally place a custom model at `./a
 ## Repository Status
 
 <!-- AUTO-STATUS:START -->
-- **Last Updated:** 2026-12-12 07:49 UTC
-- **Total Commits:** 14
-- **Tracked Files:** 48
-- **Latest Commit:** 63b1495 — feat: 8-rack backend, live India grid/weather feeds, and Stage 1 wiring (Progmetalisking, 2026-12-12)
-- **Top File Types:** `.py` (19), `.pyc` (17), `.js` (5), `.yml` (1), `.md` (1)
+- **Last Updated:** 2026-12-12 09:28 UTC
+- **Total Commits:** 16
+- **Tracked Files:** 50
+- **Latest Commit:** d66ae81 — feat: 8-rack backend, CSV upload to selected rack, and Stage 1 wiring (Progmetalisking, 2026-12-12)
+- **Top File Types:** `.py` (19), `.pyc` (17), `.js` (5), `.yml` (1), `.json` (1)
 <!-- AUTO-STATUS:END -->
 
 ## Project Structure
@@ -55,6 +55,8 @@ Then open the local URL in your browser. Optionally place a custom model at `./a
 │   │   └── update_readme.py
 │   └── workflows/
 │       └── update-readme.yml
+├── .vscode/
+│   └── settings.json
 ├── backend/
 │   ├── app/
 │   │   ├── api/
@@ -79,6 +81,7 @@ Then open the local URL in your browser. Optionally place a custom model at `./a
 │   └── scheduler.js
 ├── index.html
 ├── README.md
+├── sample_workloads_36.csv
 └── styles.css
 ```
 <!-- AUTO-TREE:END -->
@@ -88,6 +91,8 @@ Then open the local URL in your browser. Optionally place a custom model at `./a
 <!-- AUTO-COMMITS:START -->
 | Commit | Date | Author | Message |
 | --- | --- | --- | --- |
+| `d66ae81` | 2026-12-12 | Progmetalisking | feat: 8-rack backend, CSV upload to selected rack, and Stage 1 wiring |
+| `9a17bac` | 2026-12-12 | github-actions[bot] | docs: auto-update README.md [skip ci] |
 | `63b1495` | 2026-12-12 | Progmetalisking | feat: 8-rack backend, live India grid/weather feeds, and Stage 1 wiring |
 | `1278dbf` | 2026-12-12 | Progmetalisking | feat: expand Stage 1 to 8 racks and remove mock CSV files |
 | `fbbacbc` | 2026-12-12 | github-actions[bot] | docs: auto-update README.md [skip ci] |
@@ -96,6 +101,4 @@ Then open the local URL in your browser. Optionally place a custom model at `./a
 | `9d1d2b6` | 2026-12-12 | github-actions[bot] | docs: auto-update README.md [skip ci] |
 | `c7f73dd` | 2026-12-12 | Progmetalisking | Merge branch 'main' of https://github.com/YashN1shad/Metanoia_wompwomp |
 | `745e831` | 2026-12-12 | Progmetalisking | stage 2 |
-| `77913e9` | 2026-12-12 | github-actions[bot] | docs: auto-update README.md [skip ci] |
-| `467c5b9` | 2026-12-12 | Yash N1shad | feat: add 3D carbon-aware data center workload scheduler prototype |
 <!-- AUTO-COMMITS:END -->
