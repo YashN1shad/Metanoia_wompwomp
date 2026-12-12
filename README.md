@@ -46,10 +46,10 @@ Data centres and compute clusters consume massive amounts of electricity, yet mo
 ## Repository Status
 
 <!-- AUTO-STATUS:START -->
-- **Last Updated:** 2026-12-12 04:59 UTC
-- **Total Commits:** 1
+- **Last Updated:** 2026-12-12 05:43 UTC
+- **Total Commits:** 3
 - **Tracked Files:** 3
-- **Latest Commit:** 61ef048 — feat: add auto-updating README and GitHub Actions workflow (Yash N1shad, 2026-12-12)
+- **Latest Commit:** 960ae8c — docs: add CarbonShift context to README (Progmetalisking, 2026-12-12)
 - **Top File Types:** `.py` (1), `.yml` (1), `.md` (1)
 <!-- AUTO-STATUS:END -->
 
@@ -72,5 +72,7 @@ Data centres and compute clusters consume massive amounts of electricity, yet mo
 <!-- AUTO-COMMITS:START -->
 | Commit | Date | Author | Message |
 | --- | --- | --- | --- |
+| `960ae8c` | 2026-12-12 | Progmetalisking | docs: add CarbonShift context to README |
+| `7dc28cc` | 2026-12-12 | github-actions[bot] | docs: auto-update README.md [skip ci] |
 | `61ef048` | 2026-12-12 | Yash N1shad | feat: add auto-updating README and GitHub Actions workflow |
 <!-- AUTO-COMMITS:END -->
