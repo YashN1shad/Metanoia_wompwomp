@@ -11,9 +11,11 @@ Add your project description, setup instructions, and usage details here.
 ## Repository Status
 
 <!-- AUTO-STATUS:START -->
-- **Last Updated:** Pending first push
-- **Total Commits:** 0
-- **Tracked Files:** 0
+- **Last Updated:** 2026-12-12 04:59 UTC
+- **Total Commits:** 1
+- **Tracked Files:** 3
+- **Latest Commit:** 61ef048 — feat: add auto-updating README and GitHub Actions workflow (Yash N1shad, 2026-12-12)
+- **Top File Types:** `.py` (1), `.yml` (1), `.md` (1)
 <!-- AUTO-STATUS:END -->
 
 ## Project Structure
@@ -21,11 +23,19 @@ Add your project description, setup instructions, and usage details here.
 <!-- AUTO-TREE:START -->
 ```text
 .
+├── .github/
+│   ├── scripts/
+│   │   └── update_readme.py
+│   └── workflows/
+│       └── update-readme.yml
+└── README.md
 ```
 <!-- AUTO-TREE:END -->
 
 ## Recent Changes
 
 <!-- AUTO-COMMITS:START -->
-No commits yet.
+| Commit | Date | Author | Message |
+| --- | --- | --- | --- |
+| `61ef048` | 2026-12-12 | Yash N1shad | feat: add auto-updating README and GitHub Actions workflow |
 <!-- AUTO-COMMITS:END -->
