@@ -41,11 +41,11 @@ uvicorn app.main:app --reload --port 8000
 ## Repository Status
 
 <!-- AUTO-STATUS:START -->
-- **Last Updated:** 2026-12-12 10:01 UTC
-- **Total Commits:** 18
-- **Tracked Files:** 67
-- **Latest Commit:** 8b9d013 — frontend backend link (Yash N1shad, 2026-12-12)
-- **Top File Types:** `.py` (19), `.pyc` (17), `.tsx` (9), `.svg` (5), `.json` (4)
+- **Last Updated:** 2026-12-12 10:23 UTC
+- **Total Commits:** 21
+- **Tracked Files:** 85
+- **Latest Commit:** 17b5a63 — Merge branch 'main' of https://github.com/YashN1shad/Metanoia_wompwomp (Yash N1shad, 2026-12-12)
+- **Top File Types:** `.py` (20), `.tsx` (18), `.pyc` (17), `.md` (9), `.svg` (5)
 <!-- AUTO-STATUS:END -->
 
 ## Project Structure
@@ -76,6 +76,14 @@ uvicorn app.main:app --reload --port 8000
 │   ├── .env.example
 │   ├── carbonshift.db
 │   └── requirements.txt
+├── docs/
+│   ├── API_DOCUMENTATION.md
+│   ├── ARCHITECTURE.md
+│   ├── DATA_SOURCES.md
+│   ├── DATABASE_SCHEMA.md
+│   ├── OPTIMIZATION_ALGORITHM.md
+│   ├── TEAM_HANDOVER.md
+│   └── TESTING.md
 ├── public/
 │   ├── file.svg
 │   ├── globe.svg
@@ -84,11 +92,20 @@ uvicorn app.main:app --reload --port 8000
 │   └── window.svg
 ├── src/
 │   ├── app/
+│   │   ├── ai/
+│   │   ├── analytics/
+│   │   ├── carbon-intelligence/
+│   │   ├── documents/
+│   │   ├── help/
+│   │   ├── optimizer/
+│   │   ├── settings/
+│   │   ├── workloads/
 │   │   ├── favicon.ico
 │   │   ├── globals.css
 │   │   ├── layout.tsx
 │   │   └── page.tsx
 │   ├── components/
+│   │   ├── AppShell.tsx
 │   │   ├── BottomRackStrip.tsx
 │   │   ├── CarbonShiftDashboard.tsx
 │   │   ├── DataCenterCanvas.tsx
@@ -97,6 +114,7 @@ uvicorn app.main:app --reload --port 8000
 │   │   ├── RightInspectorColumn.tsx
 │   │   └── TopNav.tsx
 │   └── lib/
+│       ├── api.ts
 │       └── carbonScheduler.ts
 ├── .gitignore
 ├── AGENTS.md
@@ -115,6 +133,9 @@ uvicorn app.main:app --reload --port 8000
 <!-- AUTO-COMMITS:START -->
 | Commit | Date | Author | Message |
 | --- | --- | --- | --- |
+| `17b5a63` | 2026-12-12 | Yash N1shad | Merge branch 'main' of https://github.com/YashN1shad/Metanoia_wompwomp |
+| `9d79187` | 2026-12-12 | Yash N1shad | change1met |
+| `a2f2362` | 2026-12-12 | github-actions[bot] | docs: auto-update README.md [skip ci] |
 | `8b9d013` | 2026-12-12 | Yash N1shad | frontend backend link |
 | `ff69507` | 2026-12-12 | github-actions[bot] | docs: auto-update README.md [skip ci] |
 | `d66ae81` | 2026-12-12 | Progmetalisking | feat: 8-rack backend, CSV upload to selected rack, and Stage 1 wiring |
@@ -122,7 +143,4 @@ uvicorn app.main:app --reload --port 8000
 | `63b1495` | 2026-12-12 | Progmetalisking | feat: 8-rack backend, live India grid/weather feeds, and Stage 1 wiring |
 | `1278dbf` | 2026-12-12 | Progmetalisking | feat: expand Stage 1 to 8 racks and remove mock CSV files |
 | `fbbacbc` | 2026-12-12 | github-actions[bot] | docs: auto-update README.md [skip ci] |
-| `e00fbd3` | 2026-12-12 | Yash N1shad | Merge branch 'main' of https://github.com/YashN1shad/Metanoia_wompwomp |
-| `051ba16` | 2026-12-12 | Yash N1shad | read me update 1y |
-| `9d1d2b6` | 2026-12-12 | github-actions[bot] | docs: auto-update README.md [skip ci] |
 <!-- AUTO-COMMITS:END -->
